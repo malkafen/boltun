@@ -151,6 +151,7 @@ final class Workspace {
     }
 
     func closeRightPane() {
+        if rightPane == .search || rightPane == .savedPosts { _ = beginScroll() }
         if let rootId = threadRootId {
             markThreadSeen(rootId)
             session.closeThread(rootId: rootId)
@@ -176,6 +177,7 @@ final class Workspace {
         let terms = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !terms.isEmpty else { return }
         if threadRootId != nil { closeRightPane() }
+        _ = beginScroll()
         rightPane = .search
         searchRevision += 1
         let revision = searchRevision
@@ -189,8 +191,10 @@ final class Workspace {
 
     func jump(to post: Post) async {
         let sequence = beginScroll()
+        let pane = rightPane
         if session.currentChannelId != post.channelId { await session.selectChannel(post.channelId) }
-        await highlight(postId: post.id, sequence: sequence)
+        guard pane == rightPane else { return }
+        await highlight(postId: post.id, sequence: sequence, fallbackToThread: true)
     }
 
     func select(channelId: String) async {

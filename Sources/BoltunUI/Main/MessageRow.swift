@@ -84,7 +84,10 @@ struct MessageRow: View, Equatable {
     @State private var hovering: Bool
     @State private var pickerShown = false
     @State private var allReactionsShown = false
+    @State private var choosingReminder = false
+    @State private var reminderConfirmation: Date?
     @State private var allReactionsTab = ReactionTab.all
+    @State private var editHistory: EditHistoryTarget?
     @Environment(\.fontScale) private var fontScale
 
     init(model: MessageRowModel, workspace: Workspace, inThread: Bool = false, highlighted: Bool = false, hovering: Bool = false) {
@@ -121,6 +124,16 @@ struct MessageRow: View, Equatable {
                         AcknowledgementButton(model: acknowledgement, client: workspace.session.client) {
                             Task { await workspace.toggleAcknowledgement(postId: acknowledgement.postId) }
                         }
+                    }
+                    if let date = reminderConfirmation {
+                        let time = TimeFormatting.format(date, "MMM d, yyyy 'at' h:mm a z", calendar: workspace.reminderCalendar)
+                        Label("Reminder set for \(time)", systemImage: "clock.badge.checkmark")
+                            .scaledFont(11.5, weight: .medium)
+                            .foregroundStyle(Theme.link)
+                            .task(id: date) {
+                                try? await Task.sleep(for: .seconds(5))
+                                if !Task.isCancelled { reminderConfirmation = nil }
+                            }
                     }
                     if !model.reactions.isEmpty { reactions }
                     if !inThread {
@@ -161,6 +174,9 @@ struct MessageRow: View, Equatable {
         }
         .onHover { hovering = $0 }
         .contextMenu { menuItems }
+        .sheet(isPresented: $choosingReminder) {
+            PostReminderPicker(workspace: workspace, onConfirm: scheduleReminder)
+        }
     }
 
     var background: Color {
@@ -256,10 +272,19 @@ struct MessageRow: View, Equatable {
                 MessageBody(blocks: model.blocks, client: workspace.session.client)
                     .mentionProfiles(workspace: workspace, anchor: ProfileAnchor(surface: profileSurface, kind: .mention, id: post.id), channelId: post.channelId)
                 if post.isEdited {
-                    Text("Edited")
-                        .scaledFont(10.5)
-                        .foregroundStyle(Theme.textSecondary)
-                        .help("Edited \(TimeFormatting.full(post.editAt.mattermostDate, calendar: workspace.calendar))")
+                    let timestamp = TimeFormatting.full(post.editAt.mattermostDate, calendar: workspace.calendar)
+                    if workspace.session.canViewEditHistory(of: post) {
+                        Button("Edited") { editHistory = EditHistoryTarget(id: post.id, account: workspace.session.client.cacheID) }
+                            .buttonStyle(.plain)
+                            .scaledFont(10.5)
+                            .foregroundStyle(Theme.link)
+                            .help("Edited \(timestamp) · View edit history")
+                            .sheet(item: $editHistory) { target in
+                                EditHistorySheet(workspace: workspace, target: target)
+                            }
+                    } else {
+                        Text("Edited").scaledFont(10.5).foregroundStyle(Theme.textSecondary).help("Edited \(timestamp)")
+                    }
                 }
             }
         }
@@ -359,8 +384,14 @@ struct MessageRow: View, Equatable {
             Button("Quote") { workspace.quote(post, inThread: inThread) }
         }
         Button("Reply") { Task { await workspace.reply(to: post) } }
+        if workspace.session.canMarkUnread(post) {
+            Button("Mark as Unread") { Task { await workspace.session.markUnread(postId: post.id) } }
+        }
         if model.isMine && !model.isSystem {
             Button("Edit") { workspace.beginEdit(post) }
+            if workspace.session.canViewEditHistory(of: post) {
+                Button("View Edit History") { editHistory = EditHistoryTarget(id: post.id, account: workspace.session.client.cacheID) }
+            }
         }
         if workspace.session.canSavePost(post) {
             let saved = workspace.session.savedPostIds.contains(post.id)
@@ -383,12 +414,32 @@ struct MessageRow: View, Equatable {
         if let following = model.following {
             Button(following ? "Unfollow Thread" : "Follow Thread", action: toggleFollow)
         }
+        if workspace.session.canSetReminder(for: post) {
+            Menu("Remind Me About This") {
+                ForEach(ReminderPreset.allCases, id: \.self) { preset in
+                    Button(preset.rawValue) {
+                        if let date = preset.date(from: workspace.now(), calendar: workspace.reminderCalendar) {
+                            scheduleReminder(date)
+                        }
+                    }
+                }
+                Divider()
+                Button("Custom…") { choosingReminder = true }
+            }
+            .disabled(workspace.session.pendingReminderPostIds.contains(post.id))
+        }
         if !model.reactions.isEmpty && !post.isDeleted {
             Button(ReactionText.viewAllTitle) { showAllReactions(.all) }
         }
         if model.isMine {
             Divider()
             Button("Delete", role: .destructive) { workspace.requestDelete(post) }
+        }
+    }
+
+    func scheduleReminder(_ date: Date) {
+        Task {
+            if await workspace.session.setReminder(postId: post.id, at: date) { reminderConfirmation = date }
         }
     }
 

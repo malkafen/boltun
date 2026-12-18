@@ -323,7 +323,9 @@ func body(_ request: URLRequest) -> [String: Any] {
         let transport = Fixture.transport()
         let found = Post(id: "s1", createAt: Fixture.minutes(3), userId: "alice", channelId: "secret", rootId: "root", message: "found it")
         transport.on("POST", "teams/t1/posts/search", value: PostSearchResults(order: ["s1"], posts: ["s1": found]))
-        transport.on("GET", "posts/root/thread", value: PostList(order: ["s1"], posts: ["s1": found]))
+        let list = PostList(order: ["s1"], posts: ["s1": found])
+        transport.on("GET", "posts/root/thread", value: list)
+        transport.on("GET", "channels/secret/posts", value: list)
         let workspace = Fixture.workspace(transport: transport)
         workspace.searchQuery = "   "
         await workspace.search()

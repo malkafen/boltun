@@ -18,7 +18,7 @@ extension ServerSession {
 
     public func markCurrentChannelViewedIfUnread() async {
         guard let channelId = currentChannelId, timelines[channelId]?.loaded != false,
-              !manuallyUnread.contains(channelId), hasUnreadState(channelId: channelId) else { return }
+              unreadRequests[channelId] == nil, !manuallyUnread.contains(channelId), hasUnreadState(channelId: channelId) else { return }
         await markViewed(channelId: channelId)
     }
 

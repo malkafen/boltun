@@ -11,11 +11,18 @@ case "$VERSION" in [0-9]*) ;; *) VERSION=0.0.0-$VERSION ;; esac
 SHORT_VERSION=${VERSION%%-*}
 BUILD_NUMBER=${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
 
+if [ -L build ]; then
+  echo 'Boltun: build must not be a symbolic link.' >&2
+  exit 1
+fi
+mkdir -p build
+STAGE=$(mktemp -d build/.boltun-build.XXXXXXXX)
+trap 'rm -r "$STAGE"' EXIT
+
 swift build -c release --arch arm64 --product "$EXEC"
 BIN=$(swift build -c release --arch arm64 --show-bin-path)
 
-APP="build/$APP_NAME.app"
-rm -rf "$APP"
+APP="$STAGE/$APP_NAME.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/$EXEC" "$APP/Contents/MacOS/$EXEC"
 SDK_VERSION=$(xcrun --show-sdk-version)
@@ -27,12 +34,8 @@ for b in "$BIN"/*.bundle; do [ -e "$b" ] && cp -R "$b" "$APP/Contents/Resources/
 
 ICON_KEY=""
 if [ -f Tools/make-icon.swift ]; then
-  if [ ! -f build/AppIcon.icns ] || [ Tools/make-icon.swift -nt build/AppIcon.icns ]; then
-    rm -rf build/AppIcon.iconset
-    swift Tools/make-icon.swift build/AppIcon.iconset
-    iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns
-  fi
-  cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+  swift Tools/make-icon.swift "$STAGE/AppIcon.iconset"
+  iconutil -c icns "$STAGE/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
   ICON_KEY="<key>CFBundleIconFile</key><string>AppIcon</string>"
 fi
 
@@ -72,12 +75,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 codesign --force --sign - --timestamp=none "$APP"
+swift Tools/install.swift "$APP" build
+APP="build/$APP_NAME.app"
 echo "Built: $APP"
 
 if [ "${1:-}" = "--install" ]; then
-  pkill -x "$EXEC" 2>/dev/null && sleep 1 || true
   DEST="/Applications/$APP_NAME.app"
-  rm -rf "$DEST" && ditto "$APP" "$DEST"
+  swift Tools/install.swift "$APP" /Applications
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST" || true
   echo "Installed: $DEST"
 fi
