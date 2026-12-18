@@ -81,6 +81,7 @@ public struct WebSocketEvent: Codable, Hashable, Sendable {
 public enum WebSocketEventType {
     public static let hello = "hello"
     public static let posted = "posted"
+    public static let ephemeralMessage = "ephemeral_message"
     public static let postEdited = "post_edited"
     public static let postDeleted = "post_deleted"
     public static let postUnread = "post_unread"

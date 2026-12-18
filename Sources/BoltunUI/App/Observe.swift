@@ -6,25 +6,40 @@ enum Observe {
     static func until(timeout: Duration, _ condition: @escaping @MainActor () -> Bool) async -> Bool {
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: timeout)
-        while !condition() {
-            guard clock.now < deadline, await nextChange(of: condition, deadline: deadline) else { return condition() }
+        while !Task.isCancelled {
+            if condition() { return true }
+            guard clock.now < deadline, await nextChange(of: condition, deadline: deadline) else { return !Task.isCancelled && condition() }
         }
-        return true
+        return false
     }
 
     static func nextChange(of condition: @escaping @MainActor () -> Bool, deadline: ContinuousClock.Instant) async -> Bool {
         let signal = Signal()
-        return await withCheckedContinuation { continuation in
-            signal.continuation = continuation
-            withObservationTracking {
-                _ = condition()
-            } onChange: {
-                Task { @MainActor in signal.fire(true) }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                signal.continuation = continuation
+                if Task.isCancelled {
+                    signal.fire(false)
+                    return
+                }
+                let ready = withObservationTracking {
+                    condition()
+                } onChange: { [weak signal] in
+                    Task { @MainActor in signal?.fire(true) }
+                }
+                if ready {
+                    signal.fire(true)
+                    return
+                }
+                signal.timeout = Task { @MainActor in
+                    do {
+                        try await Task.sleep(until: deadline, clock: .continuous)
+                        signal.fire(false)
+                    } catch {}
+                }
             }
-            signal.timeout = Task { @MainActor in
-                try? await Task.sleep(until: deadline, clock: .continuous)
-                signal.fire(false)
-            }
+        } onCancel: {
+            Task { @MainActor in signal.fire(false) }
         }
     }
 

@@ -124,6 +124,8 @@ struct ChannelHeader: View {
                         MutedBellIcon(size: 11.5)
                             .help("Notifications are muted")
                     }
+                    PinnedPostsButton(workspace: workspace, channelId: channel.id)
+                        .id(channel.id)
                     if workspace.isChannelFilesEnabled {
                         ChannelFilesHeaderButton(active: workspace.channelFilesChannelId != nil) {
                             Task { await workspace.toggleChannelFiles() }

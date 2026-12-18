@@ -6,6 +6,7 @@ struct BrowseChannelsSheet: View {
     @State private var channels: [Channel] = []
     @State private var loading = true
     @State private var filter = ""
+    @State var creation: ChannelCreationModel?
     @Environment(\.dismiss) private var dismiss
 
     static func filtered(_ channels: [Channel], query: String) -> [Channel] {
@@ -17,10 +18,35 @@ struct BrowseChannelsSheet: View {
 
     var body: some View {
         let session = workspace.session
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(spacing: 0) {
+            if let creation {
+                ChannelCreationView(model: creation, back: { self.creation = nil }, onCreated: { dismiss() })
+            } else {
+                browser
+            }
+        }
+        .padding(18)
+        .frame(width: 520, height: 480)
+        .background(Theme.content)
+        .task(id: session.currentTeamId) {
+            if creation?.team.id != session.currentTeamId { creation = nil }
+            loading = true
+            let result = await session.browsePublicChannels()
+            guard !Task.isCancelled else { return }
+            channels = result
+            loading = false
+        }
+    }
+
+    private var browser: some View {
+        let session = workspace.session
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Browse Channels").scaledFont(17, weight: .bold)
                 Spacer()
+                if let team = session.currentTeam {
+                    Button("New Channel…") { creation = ChannelCreationModel(team: team, session: session) }
+                }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             SearchField(text: $filter, placeholder: "Search channels") {}
@@ -51,12 +77,26 @@ struct BrowseChannelsSheet: View {
                 .frame(minHeight: 320)
             }
         }
-        .padding(18)
-        .frame(width: 520, height: 480)
-        .background(Theme.content)
-        .task {
-            channels = await session.browsePublicChannels()
-            loading = false
+    }
+}
+
+@MainActor
+struct GroupRecipients {
+    private(set) var users: [User] = []
+
+    var canOpen: Bool { users.count >= 2 }
+
+    func contains(_ id: String) -> Bool { users.contains { $0.id == id } }
+
+    func canToggle(_ user: User) -> Bool {
+        contains(user.id) || (!user.isDeactivated && !user.id.isEmpty && users.count < ServerSession.groupRecipientLimit)
+    }
+
+    mutating func toggle(_ user: User) {
+        if contains(user.id) {
+            users.removeAll { $0.id == user.id }
+        } else if canToggle(user) {
+            users.append(user)
         }
     }
 }
@@ -65,23 +105,57 @@ struct DirectMessageSheet: View {
     let workspace: Workspace
     @State private var query = ""
     @State private var users: [User] = []
+    @State private var group = false
+    @State private var opening: Task<Void, Never>?
+    @State private var recipients = GroupRecipients()
+    @State private var error: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let session = workspace.session
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Direct Messages").scaledFont(17, weight: .bold)
+                Picker("Conversation", selection: $group) {
+                    Text("Direct Message").tag(false)
+                    Text("Group Message").tag(true)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .disabled(opening != nil)
+                .onChange(of: group) { error = nil }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { opening?.cancel(); dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            if group {
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(recipients.users) { user in
+                            Button { recipients.toggle(user) } label: {
+                                Label("@\(user.username)", systemImage: "xmark.circle")
+                            }
+                            .help("Remove @\(user.username)")
+                        }
+                    }
+                }
+                .frame(height: 28)
+                .disabled(opening != nil)
             }
             SearchField(text: $query, placeholder: "Search people") {}
             List(users) { user in
                 Button {
-                    dismiss()
-                    Task { await session.openDirect(userId: user.id) }
+                    if group {
+                        recipients.toggle(user)
+                        error = nil
+                    } else {
+                        dismiss()
+                        Task { await session.openDirect(userId: user.id) }
+                    }
                 } label: {
                     HStack(spacing: 10) {
+                        if group {
+                            Image(systemName: recipients.contains(user.id) ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(recipients.contains(user.id) ? Theme.link : Theme.textSecondary)
+                        }
                         Avatar(url: session.client.profileImageURL(userId: user.id, lastPictureUpdate: user.lastPictureUpdate), client: session.client, name: user.username, size: 28, status: session.statuses[user.id])
                         VStack(alignment: .leading, spacing: 1) {
                             Text("@\(user.username)").scaledFont(13.5, weight: .semibold)
@@ -94,12 +168,34 @@ struct DirectMessageSheet: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(opening != nil || (group && !recipients.canToggle(user)))
             }
             .scrollContentBackground(.hidden)
-            .frame(minHeight: 320)
+            if group {
+                if let error { Text(error).foregroundStyle(Theme.warning).lineLimit(2) }
+                HStack {
+                    Text("Choose 2 to \(ServerSession.groupRecipientLimit) people")
+                        .foregroundStyle(Theme.textSecondary)
+                    Spacer()
+                    Button("Open Group") {
+                        let ids = recipients.users.map(\.id)
+                        opening = Task {
+                            defer { opening = nil }
+                            if await session.openGroup(recipientIds: ids) {
+                                dismiss()
+                            } else {
+                                error = session.lastError ?? "Could not open this group."
+                            }
+                        }
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!recipients.canOpen || opening != nil)
+                }
+            }
         }
         .padding(18)
-        .frame(width: 460, height: 460)
+        .frame(width: 480, height: 480)
+        .onDisappear { opening?.cancel() }
         .background(Theme.content)
         .task(id: query) {
             try? await Task.sleep(for: .milliseconds(query.isEmpty ? 0 : 150))

@@ -264,8 +264,43 @@ struct AppRouterTests {
         let server = Harness.server()
         let harness = Harness(servers: [server], tokens: [server.id: "token"])
         let router = AppRouter(model: harness.model)
-        Task { await harness.model.startAll() }
-        #expect(await router.connectedSession(server.id) != nil)
+        router.connectionTimeout = .seconds(60)
+        let startup = Task { await harness.model.startAll() }
+        let connected = await router.connectedSession(server.id)
+        await startup.value
+        defer { harness.model.stopAll() }
+        #expect(connected != nil)
+        #expect(connected === harness.model.session(for: server.id))
+    }
+
+    @Test func cancelledRouteIgnoresAnAlreadyConnectedSession() async {
+        let server = Harness.server()
+        let harness = Harness(servers: [server], tokens: [server.id: "token"])
+        let session = harness.model.makeSession(for: server)
+        let router = AppRouter(model: harness.model)
+        let wait = Task { await router.connectedSession(server.id) }
+        wait.cancel()
+        session.connection = .connected
+        #expect(await wait.value == nil)
+    }
+
+    @Test func cancellationWakesAnIdleObserver() async {
+        let server = Harness.server()
+        let harness = Harness(servers: [server])
+        var listening = false
+        var finished = false
+        let wait = Task {
+            let result = await Observe.until(timeout: .seconds(60)) {
+                listening = true
+                return harness.model.session(for: server.id) != nil
+            }
+            finished = true
+            return result
+        }
+        #expect(await eventually { listening })
+        wait.cancel()
+        #expect(await eventually(timeout: 5) { finished })
+        #expect(await wait.value == false)
     }
 }
 

@@ -76,12 +76,20 @@ extension ServerSession {
 
     public func apply(_ event: WebSocketEvent) {
         switch event.event {
+        case WebSocketEventType.ephemeralMessage:
+            receiveEphemeral(event)
         case WebSocketEventType.posted:
             handlePosted(event)
         case WebSocketEventType.postEdited:
             handlePostEdited(event)
         case WebSocketEventType.postDeleted:
-            if let post = event.embedded(Post.self, "post") { removePost(post.id, fallback: post) }
+            if let post = event.embedded(Post.self, "post") {
+                if post.type == PostType.ephemeral {
+                    dismissEphemeral(id: post.id)
+                } else {
+                    removePost(post.id, fallback: post)
+                }
+            }
         case WebSocketEventType.reactionAdded, WebSocketEventType.reactionRemoved:
             if let reaction = event.embedded(Reaction.self, "reaction") {
                 let added = event.event == WebSocketEventType.reactionAdded
@@ -178,6 +186,10 @@ extension ServerSession {
 
     func handlePostEdited(_ event: WebSocketEvent) {
         guard let post = event.embedded(Post.self, "post"), !deletedPostIds.contains(post.id) else { return }
+        if post.type == PostType.ephemeral {
+            if ephemeralPosts.contains(where: { $0.id == post.id }) { receiveEphemeral(event) }
+            return
+        }
         readStatusActivity(channelId: post.channelId, userId: post.userId)
         guard posts[post.id] != nil || timelines[post.channelId]?.loaded == true else { return }
         var merged = post
@@ -185,6 +197,9 @@ extension ServerSession {
             if old.updateAt > post.updateAt { return }
             if merged.metadata.reactions.isEmpty { merged.metadata.reactions = old.metadata.reactions }
             merged = merged.mergingThreadSummary(from: old).mergingReadInfo(from: old)
+        }
+        if (posts[post.id]?.isPinned ?? false) != merged.isPinned {
+            pinRevisions[post.channelId, default: 0] += 1
         }
         posts[post.id] = merged
         trackBurnOnRead(merged)

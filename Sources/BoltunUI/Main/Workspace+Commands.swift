@@ -84,17 +84,28 @@ extension Workspace {
         scrollRequest = ScrollRequest(channelId: channelId, target: target, sequence: beginScroll())
     }
 
-    func highlight(postId: String, sequence: Int? = nil) async {
+    func highlight(postId: String, sequence: Int? = nil, fallbackToThread: Bool = false) async {
         guard let post = session.posts[postId], session.currentChannelId == post.channelId else { return }
         let sequence = sequence ?? beginScroll()
         guard !Task.isCancelled, sequence == scrollSequence else { return }
+        let originalPane = rightPane
         let inThread = session.collapsedThreads && post.isReply
         if inThread && threadRootId != post.rootId { await openThread(rootId: post.rootId) }
         let target = inThread ? session.posts[post.rootId] ?? post : post
         await reveal(target, sequence: sequence)
         guard !Task.isCancelled, sequence == scrollSequence, session.currentChannelId == post.channelId,
               !inThread || threadRootId == post.rootId else { return }
-        scrollRequest = ScrollRequest(channelId: post.channelId, target: .post(target.id), sequence: sequence)
+        if fallbackToThread && session.timelines[post.channelId]?.postIds.contains(target.id) != true {
+            if !inThread {
+                guard rightPane == originalPane, session.posts[postId] != nil else { return }
+                await openThread(rootId: post.threadId)
+                guard !Task.isCancelled, sequence == scrollSequence, session.currentChannelId == post.channelId,
+                      threadRootId == post.threadId else { return }
+            }
+            guard session.threads[post.threadId]?.postIds.contains(postId) == true else { return }
+        } else {
+            scrollRequest = ScrollRequest(channelId: post.channelId, target: .post(target.id), sequence: sequence)
+        }
         highlightedPostId = postId
         highlightTask?.cancel()
         let duration = highlightDuration

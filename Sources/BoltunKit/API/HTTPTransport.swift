@@ -12,11 +12,11 @@ public struct URLSessionTransport: HTTPTransport {
     }
 
     public static func makeSession() -> URLSession {
-        let configuration = URLSessionConfiguration.default
+        let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.timeoutIntervalForRequest = 30
-        configuration.urlCache = URLCache(memoryCapacity: 16 << 20, diskCapacity: 128 << 20)
+        configuration.urlCache = URLCache(memoryCapacity: 16 << 20, diskCapacity: 0)
         configuration.requestCachePolicy = .useProtocolCachePolicy
         configuration.waitsForConnectivity = false
         return URLSession(configuration: configuration)

@@ -44,7 +44,7 @@ public struct URLSessionWebSocketConnector: WebSocketConnector {
     }
 
     public static func makeSession() -> URLSession {
-        let configuration = URLSessionConfiguration.default
+        let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.urlCache = nil
@@ -105,6 +105,8 @@ public actor RealtimeClient {
         self.handshakeTimeout = handshakeTimeout
         (events, continuation) = AsyncStream.makeStream(of: RealtimeEvent.self, bufferingPolicy: .unbounded)
     }
+
+    var isEstablished: Bool { connection != nil && established }
 
     public func start() {
         guard loop == nil, !stopped else { return }

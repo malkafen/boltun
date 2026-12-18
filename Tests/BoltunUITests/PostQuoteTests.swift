@@ -25,7 +25,10 @@ import Testing
         channel.uploads = [upload]
         channel.replaceText("🎉 draft  ", cursor: 0)
         thread.replaceText("thread draft")
+        channel.showPreview(context: workspace.markupContext())
+        #expect(channel.isPreviewing)
         workspace.quote(reply, inThread: false)
+        #expect(!channel.isPreviewing)
         #expect(channel.text == "🎉 draft\n\n> \(reply.message)\n\n")
         #expect(channel.cursor == channel.text.utf16.count)
         #expect(channel.uploads == [upload])
@@ -147,7 +150,8 @@ import Testing
         #expect(state.text.isEmpty)
     }
 
-    @Test func focusesComposerAndScrollsToReply() async throws {
+    @Test(arguments: [false, true])
+    func focusesComposerAndScrollsToReply(fromPreview: Bool) async throws {
         let workspace = Fixture.workspace()
         let state = workspace.composer(for: ComposerTarget(channelId: "town"))
         let post = Post(id: "long", userId: "alice", channelId: "town", message: String(repeating: "🎉\n", count: 60))
@@ -164,12 +168,18 @@ import Testing
         MainSnapshot.pump(0.1)
         let editor = try #require(findSubview(ComposerNSTextView.self, in: hosting))
         window.makeFirstResponder(nil)
+        if fromPreview {
+            state.replaceText("Existing draft")
+            state.showPreview(context: workspace.markupContext())
+            #expect(await eventually { !editor.isEditable })
+        }
         workspace.quote(post, inThread: false)
         for _ in 0..<10 {
             MainSnapshot.pump(0.02)
             try await Task.sleep(for: .milliseconds(5))
             hosting.layoutSubtreeIfNeeded()
         }
+        #expect(editor.isEditable)
         #expect(window.firstResponder === editor)
         #expect(editor.string == state.text)
         #expect(editor.selectedRange() == NSRange(location: state.text.utf16.count, length: 0))

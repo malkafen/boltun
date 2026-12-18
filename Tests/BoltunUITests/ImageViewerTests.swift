@@ -358,8 +358,11 @@ enum ViewerFixture {
         #expect(await eventually { revealed.count == 1 })
         #expect(revealed.first?.lastPathComponent == "wide.png")
         await model.openInDefaultApp()
-        #expect(opened.first?.lastPathComponent == "wide.png")
-        #expect(opened.first?.deletingLastPathComponent().lastPathComponent == file.id)
+        #expect(opened.first?.lastPathComponent == "wide (1).png")
+        #expect(opened.first?.deletingLastPathComponent().path == workspace.downloadDirectory.path)
+        #expect(revealed.count == 1)
+        workspace.closeQuickLook()
+        #expect(opened.first.map { FileManager.default.fileExists(atPath: $0.path) } == true)
     }
 
     @Test func automationSummaryDescribesTheViewer() async {

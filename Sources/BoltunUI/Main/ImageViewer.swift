@@ -243,7 +243,7 @@ struct ImageViewerHeader: View {
             ImageViewerButton(systemName: "arrow.up.left.and.down.right.magnifyingglass", help: "Zoom to Fit (⌘0)", enabled: !model.zoom.isFitting) { model.zoom(.fit) }
             ImageViewerDivider()
             ImageViewerButton(systemName: "doc.on.doc", help: "Copy Image (⌘C)", enabled: model.canCopy) { model.copy() }
-            ImageViewerButton(systemName: "arrow.up.forward.app", help: "Open in Default App", enabled: !opening) { open() }
+            ImageViewerButton(systemName: "arrow.up.forward.app", help: "Download and Open in Default App", enabled: !opening) { open() }
             ImageViewerButton(systemName: "arrow.down.circle", help: "Download (⌘S)", enabled: !model.isDownloading) { model.download() }
             ImageViewerButton(systemName: "xmark", help: "Close (Esc)") { model.perform(.close) }
         }

@@ -47,18 +47,25 @@ or [benchmark scripts](scripts/bench/run.sh).
 
 - Connect to multiple Mattermost servers, including self-hosted instances. Each server has its own session and unread badges.
 - Sign in with a password, multi-factor authentication, a personal access token or single sign-on (SSO), depending on your server settings.
+- Open **Browse Channels** and choose **New Channel** to create a public or private channel. Review its URL and add an optional purpose before creating it.
 - Drag teams to reorder them or pin favorites above the divider. Use ⌃⌘1–9 to jump to a team and ⌃⌘↑ or ⌃⌘↓ to cycle through teams.
 - Reconnect automatically when your Mac wakes up.
+- In Direct Messages, choose **Group Message**, select 2 to 7 other people and click **Open Group**. Selecting the same people reopens their existing conversation.
 
 ### Messages and threads
 
 - Press ⇧⌘F to search messages. Use ⌘K to jump to a channel or direct message.
+- Run server slash commands in a channel, direct message or thread. Type `//help` to post `/help` literally.
+  Private responses appear above the composer. Dismiss the latest one to see earlier responses. Commands do not open links automatically.
 - Read and write Markdown, code blocks, tables, emoji and @mentions. Attach files and open images at full resolution.
+- Click the eye in a channel or thread to preview Markdown. Remote images stay hidden and sending is disabled. Press Esc or click **Back to writing** to resume.
+- Choose **Pin to Channel** from a message menu. Click the pin in the channel header to see pinned messages, jump to a post or reply, or unpin it for everyone.
+- Choose **Forward…** on a message or reply to send its link with an optional comment. For public posts, pick a joined channel in this team or an existing conversation. Private channels, direct messages and group messages stay in the original conversation. Burn-on-read messages cannot be forwarded.
 - See edits, deletions, reactions, typing indicators and availability in real time. Set your own status from the sidebar.
 - Open replies in a side pane or turn off **Collapsed reply threads** in Settings to read them inline.
-- Choose **Quote** from a message menu to append its text to your channel or thread draft. Type your reply below the quote. Burn-on-read messages cannot be quoted.
 - Choose **Save for Later** on a message or reply. Open the bookmark next to **Find channel** to browse saved messages across teams on this server, jump to the original or remove a bookmark. Saves sync with Mattermost.
 - Follow or unfollow a thread from its footer or the message menu. Depending on your notification settings, Boltun follows threads automatically when someone mentions you, uses `@channel` or `@all`, or matches one of your keywords.
+- Choose **Quote** from a message menu to append its text to your channel or thread draft. Type your reply below the quote. Burn-on-read messages cannot be quoted.
 
 ### Notifications and read status
 
@@ -83,6 +90,9 @@ Boltun uses a dark theme and focuses on text chat. Audio and video calls are not
 3. If the check prints `OK` for the archive, unzip it and move `Boltun.app` to `/Applications`.
 4. Open Boltun, enter your Mattermost server URL and sign in.
 
+Boltun keeps HTTP responses in memory and removes temporary Quick Look copies when you switch servers or quit.
+Downloads and images opened in an external app stay in your chosen download folder. Existing files are never overwritten.
+
 The app is ad-hoc signed. If macOS blocks the first launch, follow
 [Apple’s instructions for opening an app from an unidentified developer](https://support.apple.com/guide/mac-help/mh40616/mac).
 
@@ -91,6 +101,11 @@ The app is ad-hoc signed. If macOS blocks the first launch, follow
 Boltun stores servers and preferences in `~/.config/boltun/config.json` and the last selected server, teams and
 channels in `~/.local/share/boltun/navigation.json`. Session tokens stay in macOS Keychain. Downloads go to
 Downloads unless you choose another folder in Settings.
+
+Boltun restores unsent text in channels, direct messages and threads after a restart. Drafts are stored locally
+in `~/.local/share/boltun/drafts-<server-id>.json` as plain text readable only by your macOS account. Sending or
+clearing a draft removes it. Signing out, removing a server or changing its URL clears its drafts.
+Edits, slash commands, burn-on-read messages and attachments are excluded. Keep credentials out of message drafts.
 
 On upgrade, if there is no configuration yet, Boltun copies settings and navigation from
 `~/Library/Application Support/Boltun/state.json`. It leaves the original file in place for rollback.

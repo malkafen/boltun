@@ -48,8 +48,7 @@ extension Workspace {
             localError = "Finish editing before adding a quote."
             return
         }
-        let draft = state.trimmedText
-        guard !draft.hasPrefix("/") || draft.hasPrefix("//") else {
+        guard !state.isSlashCommand else {
             localError = "Clear the slash command before adding a quote."
             return
         }
