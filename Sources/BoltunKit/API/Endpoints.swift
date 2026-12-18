@@ -186,6 +186,10 @@ public extension APIClient {
         try await sendVoid(.delete, "posts/\(id)")
     }
 
+    func setPostReminder(userId: String, postId: String, targetTime: Int64) async throws {
+        try await sendVoid(.post, "users/\(userId)/posts/\(postId)/reminder", json: ["target_time": targetTime])
+    }
+
     func pinPost(id: String, pinned: Bool) async throws {
         try await sendVoid(.post, "posts/\(id)/\(pinned ? "pin" : "unpin")")
     }
