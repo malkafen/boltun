@@ -57,7 +57,7 @@ From the Linux dev host, run the same commands through `ssh macbox@192.168.5.90`
 | `show` | Shows the main window. |
 | `close` | Closes the main window, which hides it while the app keeps running. |
 | `notify[?title=..&body=..]` | Delivers a test notification for the current channel. |
-| `quit` | Terminates the app. |
+| `quit` | Dismisses the attached sheet and terminates the app. |
 
 ### Timing probe
 

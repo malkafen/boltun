@@ -10,13 +10,17 @@ final class FakeAutomationHost: AutomationHost {
     var mainWindow: NSWindow?
     private(set) var shown = 0
     private(set) var terminated = 0
+    private(set) var hadAttachedSheetAtTermination = false
     private(set) var notifications: [(String, String)] = []
     private(set) var activated: [NotificationRoute] = []
 
     func showMainWindow() { shown += 1 }
     func deliverTestNotification(title: String, body: String) async { notifications.append((title, body)) }
     func activateNotification(_ route: NotificationRoute) async { activated.append(route) }
-    func terminate() { terminated += 1 }
+    func terminate() {
+        hadAttachedSheetAtTermination = mainWindow?.attachedSheet != nil
+        terminated += 1
+    }
 }
 
 @MainActor
@@ -161,6 +165,26 @@ struct AppDebugAutomationTests {
         #expect(composed.size.width > plain.size.width)
         #expect(composed.size.height > plain.size.height)
         #expect(DebugAutomation.popoverWindows(excluding: base).isEmpty)
+    }
+
+    @Test func quitEndsAnAttachedLoginSheet() async {
+        _ = NSApplication.shared
+        let server = Harness.server()
+        let (automation, host, _, router) = make(Harness(servers: [server]))
+        let controller = MainWindowController(rootView: Text("Login"), autosaveName: nil)
+        let window = controller.window!
+        host.mainWindow = window
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 140), styleMask: .titled, backing: .buffered, defer: false)
+        router.presentLogin(serverId: server.id)
+        window.beginSheet(sheet, completionHandler: nil)
+        #expect(window.attachedSheet === sheet)
+        await automation.handle(URL(string: "boltun://debug/quit")!)
+        #expect(!host.hadAttachedSheetAtTermination)
+        #expect(window.attachedSheet == nil)
+        #expect(router.sheet == nil)
+        #expect(host.terminated == 1)
     }
 
     @Test func drivesUI() async {
