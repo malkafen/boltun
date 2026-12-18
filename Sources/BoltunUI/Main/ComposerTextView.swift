@@ -136,7 +136,10 @@ struct ComposerTextView: NSViewRepresentable {
         }
         if coordinator.appliedFocus != state.focusRevision {
             coordinator.appliedFocus = state.focusRevision
-            DispatchQueue.main.async { textView.window?.makeFirstResponder(textView) }
+            DispatchQueue.main.async {
+                textView.window?.makeFirstResponder(textView)
+                textView.scrollRangeToVisible(textView.selectedRange())
+            }
         }
     }
 

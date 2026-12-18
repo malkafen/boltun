@@ -355,6 +355,9 @@ struct MessageRow: View, Equatable {
     }
 
     @ViewBuilder var menuItems: some View {
+        if workspace.canQuote(post, inThread: inThread) {
+            Button("Quote") { workspace.quote(post, inThread: inThread) }
+        }
         Button("Reply") { Task { await workspace.reply(to: post) } }
         if model.isMine && !model.isSystem {
             Button("Edit") { workspace.beginEdit(post) }
