@@ -55,7 +55,8 @@ or [benchmark scripts](scripts/bench/run.sh).
 ### Messages and threads
 
 - Press ⇧⌘F to search messages. Use ⌘K to jump to a channel or direct message.
-- Run server slash commands in a channel, direct message or thread. Type `//help` to post `/help` literally.
+- Type `/` in a channel, direct message or thread to see server commands. Choose with ↑ or ↓ and complete with Tab or Enter. Add arguments and press Enter to run. Esc closes the list. Type `//help` to post `/help` literally.
+- Boltun filters command names locally. Arguments stay in the composer until you run the command.
   Private responses appear above the composer. Dismiss the latest one to see earlier responses. Commands do not open links automatically.
 - Read and write Markdown, code blocks, tables, emoji and @mentions. Attach files and open images at full resolution.
 - Click the eye in a channel or thread to preview Markdown. Remote images stay hidden and sending is disabled. Press Esc or click **Back to writing** to resume.

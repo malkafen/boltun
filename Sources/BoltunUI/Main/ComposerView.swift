@@ -134,6 +134,12 @@ struct ComposerView: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 14)
+        .onChange(of: state.isSlashCommand ? state.commandScope : nil, initial: true) {
+            if state.isSlashCommand { state.refreshQuery() }
+        }
+        .onDisappear {
+            if state.query?.kind == .command { state.clearSuggestions() }
+        }
     }
 
     func pickFiles() {
@@ -230,7 +236,7 @@ struct AutocompletePopup: View {
                 .padding(.vertical, 6)
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
                         ForEach(Array(state.suggestions.enumerated()), id: \.element.id) { index, suggestion in
                             row(suggestion, selected: index == state.selectedIndex)
                                 .id(suggestion.id)
@@ -258,6 +264,7 @@ struct AutocompletePopup: View {
         case .user: return "PEOPLE"
         case .channel: return "CHANNELS"
         case .emoji: return "EMOJI"
+        case .command: return "COMMANDS"
         case nil: return ""
         }
     }
@@ -273,11 +280,13 @@ struct AutocompletePopup: View {
                 }
             case .channel:
                 Image(systemName: "globe").frame(width: 20).foregroundStyle(Theme.textSecondary)
+            case .command:
+                Image(systemName: "terminal").frame(width: 20).foregroundStyle(Theme.textSecondary)
             case .emoji:
                 EmojiGlyphView(name: suggestion.title.trimmingCharacters(in: CharacterSet(charactersIn: ":")), glyph: suggestion.glyph, customEmojiId: suggestion.customEmojiId, client: client, size: 16)
                     .frame(width: 20)
             }
-            Text(suggestion.title).scaledFont(13, weight: .semibold).foregroundStyle(Theme.textPrimary)
+            Text(suggestion.title).scaledFont(13, weight: .semibold).foregroundStyle(Theme.textPrimary).lineLimit(1)
             Text(suggestion.subtitle).scaledFont(12).foregroundStyle(Theme.textSecondary).lineLimit(1)
             Spacer(minLength: 0)
         }

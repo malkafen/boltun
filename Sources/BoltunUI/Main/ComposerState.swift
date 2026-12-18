@@ -31,7 +31,10 @@ final class ComposerState {
     private(set) var textRevision = 0
     var uploads: [PendingUpload] = []
     private(set) var editingPostId: String?
-    private(set) var suggestions: [AutocompleteSuggestion] = []
+    private var matches: [AutocompleteSuggestion] = []
+    private var commandRequest: CommandScope?
+    @ObservationIgnored private var commands: [AutocompleteSuggestion] = []
+    @ObservationIgnored private var completeWhenLoaded = false
     var selectedIndex = 0
     private(set) var query: AutocompleteQuery?
     private(set) var pendingSends = 0
@@ -136,6 +139,25 @@ final class ComposerState {
         return !trimmedText.isEmpty || !uploadedFileIds.isEmpty
     }
 
+    struct CommandScope: Equatable {
+        let account: UUID
+        let teamId: String
+    }
+
+    var commandScope: CommandScope? {
+        guard session.connection == .connected, !session.myId.isEmpty,
+              session.currentChannelId == target.channelId, session.members[target.channelId] != nil,
+              let channel = session.channels[target.channelId], !channel.isArchived else { return nil }
+        let teamId = channel.teamId.isEmpty ? session.currentTeamId ?? "" : channel.teamId
+        guard !teamId.isEmpty else { return nil }
+        return CommandScope(account: session.client.cacheID, teamId: teamId)
+    }
+
+    var suggestions: [AutocompleteSuggestion] {
+        if let commandRequest, commandRequest != commandScope { return [] }
+        return matches
+    }
+
     var hasSuggestions: Bool { !suggestions.isEmpty }
 
     var supportsPriority: Bool { !target.isThread && session.postPriorityEnabled && editingPostId == nil }
@@ -161,8 +183,11 @@ final class ComposerState {
         burnOnRead = enabled
     }
 
+    var isLoadingCommands: Bool { commandRequest != nil && suggestionTask != nil }
+
     var keyContext: ComposerKeyContext {
-        ComposerKeyContext(isEmpty: text.isEmpty, hasSuggestions: hasSuggestions, isEditing: editingPostId != nil)
+        ComposerKeyContext(isEmpty: text.isEmpty, hasSuggestions: hasSuggestions,
+                           isEditing: editingPostId != nil, isLoadingCommands: isLoadingCommands)
     }
 
     var isPreviewing: Bool { preview != nil }
@@ -194,7 +219,7 @@ final class ComposerState {
         if changed && editingPostId == nil { updateDraft() }
         cursor = newCursor
         refreshQuery()
-        if changed && !newText.isEmpty && editingPostId == nil {
+        if changed && !newText.isEmpty && editingPostId == nil && !isSlashCommand {
             session.userTyping(channelId: target.channelId, parentId: target.rootId)
         }
     }
@@ -232,6 +257,10 @@ final class ComposerState {
             selectedIndex = QuickSwitcher.moveSelection(selectedIndex, by: 1, count: suggestions.count)
             return true
         case .acceptSuggestion:
+            if isLoadingCommands {
+                completeWhenLoaded = true
+                return true
+            }
             guard suggestions.indices.contains(selectedIndex) else { return false }
             accept(suggestions[selectedIndex])
             return true
@@ -257,8 +286,8 @@ final class ComposerState {
             let original = session.posts[postId]?.message
             let restore = text
             let draft = draftBeforeEdit
-            replaceText(draft)
             editingPostId = nil
+            replaceText(draft)
             draftBeforeEdit = ""
             operation = { [weak self] in
                 guard let self else { return }
@@ -276,6 +305,7 @@ final class ComposerState {
                 self.replaceText(restore)
             }
         } else if isSlashCommand {
+            clearSuggestions()
             let original = text
             let teamId = session.channels[target.channelId]?.teamId ?? ""
             let selectedTeamId = teamId.isEmpty ? session.currentTeamId ?? "" : teamId
@@ -392,7 +422,7 @@ final class ComposerState {
     }
 
     func accept(_ suggestion: AutocompleteSuggestion) {
-        guard let query else { return }
+        guard let query, suggestions.contains(suggestion) else { return }
         let result = AutocompleteParser.apply(suggestion, to: text, query: query)
         replaceText(result.text, cursor: result.cursor)
         clearSuggestions()
@@ -401,18 +431,30 @@ final class ComposerState {
     func clearSuggestions() {
         suggestionTask?.cancel()
         suggestionTask = nil
-        suggestions = []
+        matches = []
+        commands = []
+        commandRequest = nil
+        completeWhenLoaded = false
         selectedIndex = 0
         query = nil
     }
 
     func refreshQuery() {
+        if isSlashCommand {
+            guard let next = CommandAutocomplete.query(in: text, cursor: cursor), let scope = commandScope else {
+                clearSuggestions()
+                return
+            }
+            refreshCommands(for: next, scope: scope)
+            return
+        }
+        if commandRequest != nil { clearSuggestions() }
         let next = AutocompleteParser.query(in: text, cursor: cursor)
         guard next != query else { return }
         query = next
         suggestionTask?.cancel()
         guard let next else {
-            suggestions = []
+            matches = []
             selectedIndex = 0
             return
         }
@@ -428,9 +470,42 @@ final class ComposerState {
         }
     }
 
+    private func refreshCommands(for next: AutocompleteQuery, scope: CommandScope) {
+        if commandRequest == scope {
+            if query != next { completeWhenLoaded = false }
+            query = next
+            setSuggestions(localSuggestions(for: next))
+            return
+        }
+        clearSuggestions()
+        query = next
+        commandRequest = scope
+        let delay = debounce
+        suggestionTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            guard scope == self.commandScope else { return self.clearSuggestions() }
+            let results = try? await self.session.client.commandCompletions(
+                teamId: scope.teamId, channelId: self.target.channelId, rootId: self.target.rootId
+            )
+            guard !Task.isCancelled else { return }
+            guard let results, scope == self.commandScope, let query = self.query, query.kind == .command else {
+                self.clearSuggestions()
+                return
+            }
+            self.suggestionTask = nil
+            self.commands = CommandAutocomplete.suggestions(results)
+            self.setSuggestions(self.localSuggestions(for: query))
+            if self.completeWhenLoaded {
+                self.completeWhenLoaded = false
+                if let first = self.suggestions.first { self.accept(first) }
+            }
+        }
+    }
+
     private func setSuggestions(_ list: [AutocompleteSuggestion]) {
         let previous = suggestions.indices.contains(selectedIndex) ? suggestions[selectedIndex].id : nil
-        suggestions = Array(list.prefix(12))
+        matches = query?.kind == .command ? list : Array(list.prefix(12))
         selectedIndex = previous.flatMap { id in suggestions.firstIndex { $0.id == id } } ?? 0
     }
 
@@ -447,6 +522,8 @@ final class ComposerState {
     func localSuggestions(for query: AutocompleteQuery) -> [AutocompleteSuggestion] {
         let prefix = query.prefix.lowercased()
         switch query.kind {
+        case .command:
+            return commands.filter { $0.title.lowercased().hasPrefix("/" + prefix) }
         case .user:
             var result = session.users.values
                 .filter { !$0.isDeactivated && Self.userMatches($0, prefix: prefix) }
@@ -484,7 +561,7 @@ final class ComposerState {
             return await session.autocompleteUsers(query.prefix, channelId: target.channelId).filter { !$0.isDeactivated }.map(userSuggestion)
         case .channel:
             return await session.autocompleteChannels(query.prefix).filter { !$0.type.isDirectOrGroup && !$0.isArchived }.map(channelSuggestion)
-        case .emoji:
+        case .emoji, .command:
             return []
         }
     }
