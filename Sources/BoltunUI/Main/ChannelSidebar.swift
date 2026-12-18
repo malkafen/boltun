@@ -79,9 +79,15 @@ struct ChannelSidebar: View {
         let rows = Dictionary(uniqueKeysWithValues: sections.flatMap(\.channelIds).compactMap { id in SidebarRowModel.make(channelId: id, session: session).map { (id, $0) } })
         VStack(spacing: 0) {
             SidebarHeader(workspace: workspace)
-            FindChannelButton { workspace.openQuickSwitcher() }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
+            HStack(spacing: 4) {
+                FindChannelButton { workspace.openQuickSwitcher() }
+                IconButton(systemName: workspace.rightPane == .savedPosts ? "bookmark.fill" : "bookmark", help: "Saved Messages") {
+                    workspace.toggleSavedPosts()
+                }
+                .accessibilityLabel("Saved Messages")
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(sections) { section in

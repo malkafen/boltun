@@ -7,6 +7,7 @@ import Observation
 enum RightPane: Equatable {
     case thread(String)
     case search
+    case savedPosts
     case members
     case channelFiles(String)
 }

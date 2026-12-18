@@ -364,6 +364,13 @@ extension DebugAutomation {
 
     func runCommand(_ name: String, number: Int?, workspace: Workspace) async throws -> String {
         switch name {
+        case "saved-posts": workspace.toggleSavedPosts()
+        case "save-post", "unsave-post":
+            let target = try post(workspace, fromEnd: number ?? 0)
+            let saved = name == "save-post"
+            await workspace.session.setSaved(postId: target.id, saved: saved)
+            guard workspace.session.savedPostIds.contains(target.id) == saved else { throw AutomationError.failed("save failed") }
+            return target.id
         case "focus-search": router.focusSearch()
         case "focus-composer": router.focusComposer()
         case "quick-switcher": router.focusQuickSwitcher()
@@ -446,6 +453,7 @@ extension DebugAutomation {
                 switch pane {
                 case .thread(let id): return "thread:\(id)"
                 case .search: return "search"
+                case .savedPosts: return "saved-posts"
                 case .members: return "members"
                 case .channelFiles(let id): return "channel-files:\(id)"
                 }

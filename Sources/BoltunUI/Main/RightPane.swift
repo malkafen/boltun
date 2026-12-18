@@ -10,6 +10,7 @@ struct RightPaneView: View {
             switch workspace.rightPane {
             case .thread(let rootId): ThreadPane(workspace: workspace, rootId: rootId).id(rootId)
             case .search: SearchPane(workspace: workspace)
+            case .savedPosts: SavedPostsPane(workspace: workspace)
             case .members: ChannelMembersPane(workspace: workspace)
             case .channelFiles(let channelId): ChannelFilesPane(workspace: workspace, channelId: channelId)
             case nil: EmptyView()
@@ -168,6 +169,9 @@ struct SearchResultRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     profileTrigger(.name, request: request) {
                         Text(session.displayName(for: post)).scaledFont(13, weight: .semibold).foregroundStyle(Theme.textPrimary)
+                    }
+                    if blocks.isEmpty, let filename = post.metadata.files.first?.name {
+                        Label(filename, systemImage: "paperclip").scaledFont(12).lineLimit(1)
                     }
                     MessageBody(blocks: blocks, client: session.client)
                         .lineLimit(6)
