@@ -125,6 +125,10 @@ scripts/coverage.sh      # tests with a coverage report
 scripts/build-app.sh     # build/Boltun.app
 ```
 
+To install a local build, quit Boltun and run `scripts/build-app.sh --install`. The installer verifies the build,
+stages it in `/Applications` and swaps it into place without terminating running apps. It refuses to replace an
+unrelated folder or a symbolic link.
+
 See [AGENTS.md](AGENTS.md) for the project layout and conventions.
 
 ## License
