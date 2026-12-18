@@ -57,6 +57,7 @@ or [benchmark scripts](scripts/bench/run.sh).
 - Run server slash commands in a channel, direct message or thread. Type `//help` to post `/help` literally.
   Private responses appear above the composer. Dismiss the latest one to see earlier responses. Commands do not open links automatically.
 - Read and write Markdown, code blocks, tables, emoji and @mentions. Attach files and open images at full resolution.
+- Click the eye in a channel or thread to preview Markdown. Remote images stay hidden and sending is disabled. Press Esc or click **Back to writing** to resume.
 - Choose **Pin to Channel** from a message menu. Click the pin in the channel header to see pinned messages, jump to a post or reply, or unpin it for everyone.
 - See edits, deletions, reactions, typing indicators and availability in real time. Set your own status from the sidebar.
 - Open replies in a side pane or turn off **Collapsed reply threads** in Settings to read them inline.

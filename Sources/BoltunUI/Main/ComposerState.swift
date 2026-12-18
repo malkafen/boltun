@@ -45,6 +45,7 @@ final class ComposerState {
         var burnOnRead: Bool
     }
     private(set) var focusRevision = 0
+    private(set) var preview: [MessageBlock]?
     var editorHeight: CGFloat = 20
     private(set) var priority = PostPriority()
     private(set) var burnOnRead = false {
@@ -127,6 +128,7 @@ final class ComposerState {
     }
 
     var canSend: Bool {
+        guard !isPreviewing else { return false }
         guard !isOverLimit, !isExecutingCommand, session.channels[target.channelId]?.isArchived != true else { return false }
         if isSlashCommand { return pendingSends == 0 && trimmedText.count > 1 && commandWarning == nil }
         if editingPostId != nil { return !trimmedText.isEmpty }
@@ -163,11 +165,30 @@ final class ComposerState {
         ComposerKeyContext(isEmpty: text.isEmpty, hasSuggestions: hasSuggestions, isEditing: editingPostId != nil)
     }
 
+    var isPreviewing: Bool { preview != nil }
+
+    var previewText: String? {
+        let message = trimmedText
+        guard !message.isEmpty else { return nil }
+        if editingPostId == nil && message.hasPrefix("/") {
+            return message.hasPrefix("//") ? String(message.dropFirst()) : nil
+        }
+        return message
+    }
+
+    func showPreview(context: MarkupContext) {
+        guard !isPreviewing, let previewText else { return }
+        clearSuggestions()
+        preview = MessageRenderer.render(previewText, context: context)
+    }
+
     func requestFocus() {
+        preview = nil
         focusRevision += 1
     }
 
     func userEdited(text newText: String, cursor newCursor: Int) {
+        guard !isPreviewing else { return }
         let changed = newText != text
         text = newText
         if changed && editingPostId == nil { updateDraft() }
@@ -179,12 +200,13 @@ final class ComposerState {
     }
 
     func userMovedCursor(_ newCursor: Int) {
-        guard newCursor != cursor else { return }
+        guard !isPreviewing, newCursor != cursor else { return }
         cursor = newCursor
         refreshQuery()
     }
 
     func replaceText(_ newText: String, cursor newCursor: Int? = nil, saveDraft: Bool = true) {
+        preview = nil
         text = newText
         if saveDraft && editingPostId == nil { updateDraft() }
         cursor = newCursor ?? (newText as NSString).length
@@ -194,6 +216,7 @@ final class ComposerState {
 
     @discardableResult
     func perform(_ command: ComposerCommand) -> Bool {
+        guard !isPreviewing else { return true }
         switch command {
         case .send:
             submit()
@@ -487,7 +510,7 @@ final class ComposerState {
         AutocompleteSuggestion(id: "channel:\(channel.id)", kind: .channel, title: channel.displayName.isEmpty ? channel.name : channel.displayName, subtitle: "~\(channel.name)", replacement: "~\(channel.name)")
     }
 
-    var canAttach: Bool { editingPostId == nil && session.channels[target.channelId]?.isArchived != true }
+    var canAttach: Bool { !isPreviewing && editingPostId == nil && session.channels[target.channelId]?.isArchived != true }
 
     func attach(fileURLs: [URL]) {
         guard canAttach else { return }
