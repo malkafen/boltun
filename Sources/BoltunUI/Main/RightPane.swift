@@ -8,7 +8,7 @@ struct RightPaneView: View {
     var body: some View {
         Group {
             switch workspace.rightPane {
-            case .thread(let rootId): ThreadPane(workspace: workspace, rootId: rootId)
+            case .thread(let rootId): ThreadPane(workspace: workspace, rootId: rootId).id(rootId)
             case .search: SearchPane(workspace: workspace)
             case .members: ChannelMembersPane(workspace: workspace)
             case .channelFiles(let channelId): ChannelFilesPane(workspace: workspace, channelId: channelId)
@@ -118,13 +118,13 @@ struct SearchPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PaneHeader(title: "Search Results", subtitle: workspace.searchQuery) { workspace.closeRightPane() }
+            PaneHeader(title: "Search Results", subtitle: workspace.searchedTerms) { workspace.closeRightPane() }
             if workspace.isSearching {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if workspace.searchResults.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").scaledFont(28).foregroundStyle(Theme.textSecondary)
-                    Text("No results for “\(workspace.searchQuery)”").foregroundStyle(Theme.textSecondary)
+                    Text("No results for “\(workspace.searchedTerms)”").foregroundStyle(Theme.textSecondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

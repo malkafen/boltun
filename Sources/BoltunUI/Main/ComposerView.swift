@@ -23,9 +23,16 @@ struct ComposerView: View {
                 .padding(.horizontal, 4)
                 .padding(.bottom, 5)
             }
+            if state.burnOnReadUnavailable {
+                HStack {
+                    Text("Burn on read is no longer available.").foregroundStyle(Theme.warning)
+                    Button("Turn off burn on read") { state.setBurnOnRead(false) }
+                }
+                .scaledFont(11.5)
+            }
             if state.hasReadInfoLabels { ComposerReadInfoLabels(state: state) }
             VStack(alignment: .leading, spacing: 8) {
-                if !state.uploads.isEmpty {
+                if state.editingPostId == nil && !state.uploads.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             ForEach(state.uploads) { upload in
@@ -46,7 +53,9 @@ struct ComposerView: View {
                     }
                 }
                 HStack(spacing: 2) {
-                    IconButton(systemName: "paperclip", help: "Attach files") { pickFiles() }
+                    if state.canAttach {
+                        IconButton(systemName: "paperclip", help: "Attach files") { pickFiles() }
+                    }
                     IconButton(systemName: "face.smiling", help: "Emoji") { emojiShown = true }
                         .popover(isPresented: $emojiShown, arrowEdge: .top) {
                             EmojiPicker(workspace: workspace) { name in

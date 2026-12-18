@@ -110,13 +110,12 @@ struct ComposerTextView: NSViewRepresentable {
         textView.autoresizingMask = [.width]
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.delegate = context.coordinator
-        textView.string = state.text
+        context.coordinator.textView = textView
+        context.coordinator.applyText()
         let state = state
         textView.onFiles = { urls in state.attach(fileURLs: urls) }
         textView.onImage = { data in state.attach(data: data, filename: "Pasted image.png", mimeType: "image/png") }
         scrollView.documentView = textView
-        context.coordinator.textView = textView
-        context.coordinator.appliedRevision = state.textRevision
         context.coordinator.appliedFocus = state.focusRevision
         DispatchQueue.main.async {
             textView.window?.makeFirstResponder(textView)
@@ -132,12 +131,7 @@ struct ComposerTextView: NSViewRepresentable {
             coordinator.updateHeight()
         }
         if coordinator.appliedRevision != state.textRevision {
-            coordinator.appliedRevision = state.textRevision
-            coordinator.isApplying = true
-            textView.string = state.text
-            let length = (state.text as NSString).length
-            textView.setSelectedRange(NSRange(location: min(state.cursor, length), length: 0))
-            coordinator.isApplying = false
+            coordinator.applyText()
             coordinator.updateHeight()
         }
         if coordinator.appliedFocus != state.focusRevision {
@@ -173,6 +167,16 @@ struct ComposerTextView: NSViewRepresentable {
             self.state = state
         }
 
+        func applyText() {
+            guard let textView else { return }
+            isApplying = true
+            defer { isApplying = false }
+            appliedRevision = state.textRevision
+            textView.string = state.text
+            let location = max(0, min(state.cursor, state.text.utf16.count))
+            textView.setSelectedRange(NSRange(location: location, length: 0))
+        }
+
         func textDidChange(_ notification: Notification) {
             guard !isApplying, let textView else { return }
             state.userEdited(text: textView.string, cursor: textView.selectedRange().location)
@@ -193,7 +197,12 @@ struct ComposerTextView: NSViewRepresentable {
                 textView.insertNewlineIgnoringFieldEditor(nil)
                 return true
             }
-            return state.perform(command)
+            let handled = state.perform(command)
+            if appliedRevision != state.textRevision {
+                applyText()
+                updateHeight()
+            }
+            return handled
         }
 
         func updateHeight() {

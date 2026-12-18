@@ -170,7 +170,7 @@ final class ImageViewerModel {
     }
 
     private func cachedPlaceholder(for file: FileInfo) -> NSImage? {
-        Self.placeholderSources(for: file, client: client).lazy.compactMap { ImageStore.shared.cached($0.url, maxPixel: $0.maxPixel) }.first
+        Self.placeholderSources(for: file, client: client).lazy.compactMap { ImageStore.shared.cached($0.url, client: self.client, maxPixel: $0.maxPixel) }.first
     }
 
     private func isCurrent(_ value: Int) -> Bool {

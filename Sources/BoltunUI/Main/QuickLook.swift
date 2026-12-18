@@ -7,6 +7,7 @@ final class QuickLookPanel: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDe
     static let shared = QuickLookPanel()
 
     private let current = Mutex<URL?>(nil)
+    private var owner: UUID?
 
     nonisolated var url: URL? { current.withLock { $0 } }
 
@@ -15,7 +16,8 @@ final class QuickLookPanel: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDe
         return url
     }
 
-    func preview(_ url: URL) {
+    func preview(_ url: URL, owner: UUID) {
+        self.owner = owner
         current.withLock { $0 = url }
         guard let panel = QLPreviewPanel.shared() else { return }
         if panel.isVisible {
@@ -25,7 +27,13 @@ final class QuickLookPanel: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDe
         }
     }
 
+    func close(for owner: UUID) {
+        if self.owner == owner { close() }
+    }
+
     func close() {
+        owner = nil
+        current.withLock { $0 = nil }
         guard QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.isVisible else { return }
         panel.orderOut(nil)
     }

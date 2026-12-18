@@ -104,11 +104,19 @@ public final class ServerSession {
     @ObservationIgnored let realtimeFactory: (URL, String) -> RealtimeClient
     @ObservationIgnored var realtime: RealtimeClient?
     @ObservationIgnored var realtimeTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var lifecycleGeneration = 0
     @ObservationIgnored var pendingUserIds = Set<String>()
     @ObservationIgnored var requestedUserIds = Set<String>()
     @ObservationIgnored var lastTypingSent: [String: Date] = [:]
     var loadedTeams = Set<String>()
     @ObservationIgnored var loadingRemainingTeams = false
+    @ObservationIgnored private var selectingTeam: Int?
+    @ObservationIgnored private var restoringSelection: Task<Void, Never>?
+    @ObservationIgnored var navigationRevision = 0
+    @ObservationIgnored var channelSelectionRevision = 0
+    @ObservationIgnored var channelLoads: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var timelineRequests: [String: UUID] = [:]
+    @ObservationIgnored var threadRequests: [String: UUID] = [:]
     @ObservationIgnored var teamLoads: [String: Task<Void, Error>] = [:]
     @ObservationIgnored var lastPendingMillis: Int64 = 0
     @ObservationIgnored var deletedPostIds = Set<String>()
@@ -265,9 +273,17 @@ public final class ServerSession {
         !collapsedThreads || !post.isReply
     }
 
+    private func cancelTimelineLoads() {
+        for load in channelLoads.values { load.cancel() }
+        channelLoads.removeAll()
+        for id in timelineRequests.keys { timelines[id]?.isLoading = false }
+        timelineRequests.removeAll()
+    }
+
     public func setCollapsedThreads(_ enabled: Bool) async {
         guard collapsedThreads != enabled else { return }
         collapsedThreads = enabled
+        cancelTimelineLoads()
         let current = currentChannelId
         for id in timelines.keys where id != current { timelines[id] = nil }
         guard let current, let existing = timelines[current] else { return }
@@ -307,15 +323,16 @@ public final class ServerSession {
         case .connecting, .connected, .reconnecting: return
         default: break
         }
+        let generation = lifecycleGeneration
         connection = .connecting
         do {
             try await loadInitial()
-            guard connection == .connecting else { return }
+            guard lifecycleGeneration == generation, connection == .connecting else { return }
             connection = .connected
             startRealtime(token: token)
             startPresence()
         } catch {
-            guard connection == .connecting else { return }
+            guard lifecycleGeneration == generation, connection == .connecting else { return }
             if APIError.isCancellation(error) {
                 connection = .idle
                 return
@@ -336,6 +353,14 @@ public final class ServerSession {
     }
 
     func stopRealtime() {
+        lifecycleGeneration += 1
+        navigationRevision += 1
+        selectingTeam = nil
+        restoringSelection?.cancel()
+        restoringSelection = nil
+        for load in teamLoads.values { load.cancel() }
+        teamLoads.removeAll()
+        cancelTimelineLoads()
         stopPresence()
         stopBurnOnReadExpiry()
         stopReadStatusPolling()
@@ -360,13 +385,13 @@ public final class ServerSession {
     }
 
     func handleUnauthorized() {
-        guard connection != .unauthorized else { return }
+        guard connection != .idle, connection != .unauthorized else { return }
         connection = .unauthorized
         stopRealtime()
         onUnauthorized?()
     }
 
-    func quietly<T>(_ operation: () async throws -> T) async -> T? {
+    func quietly<T>(_ operation: @MainActor () async throws -> T) async -> T? {
         do {
             return try await operation()
         } catch {
@@ -379,13 +404,20 @@ public final class ServerSession {
         list.filter { $0.deleteAt == 0 }.sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
     }
 
+    func checkLifecycle(_ generation: Int) throws {
+        guard generation == lifecycleGeneration else { throw CancellationError() }
+        try Task.checkCancellation()
+    }
+
     func loadInitial() async throws {
+        let generation = lifecycleGeneration
         async let meRequest = client.me()
         async let configRequest = client.clientConfig()
         async let teamsRequest = client.myTeams()
         async let unreadRequest = client.myTeamUnreads()
         async let preferencesRequest = client.preferences()
         let (user, clientConfig, myTeams, unreads, prefs) = try await (meRequest, configRequest, teamsRequest, unreadRequest, preferencesRequest)
+        try checkLifecycle(generation)
         me = user
         users[user.id] = user
         config = clientConfig
@@ -403,32 +435,45 @@ public final class ServerSession {
                 if let first = orderedTeams.first { await selectTeam(first.id) }
             }
         }
+        try checkLifecycle(generation)
         if let channelId = currentChannelId, timelines[channelId] != nil {
-            await loadLatest(channelId: channelId)
+            await loadLatest(channelId: channelId, force: true)
         }
+        try checkLifecycle(generation)
         Task { await self.loadCustomEmojis() }
         Task { await self.loadRemainingTeams() }
     }
 
+    public func restoreTeam(_ teamId: String, channelId: String?) async {
+        guard currentTeamId == nil else { return }
+        if let task = restoringSelection { return await task.value }
+        guard selectingTeam == nil else { return }
+        let revision = navigationRevision
+        let task = Task {
+            guard !Task.isCancelled, revision == navigationRevision else { return }
+            await selectTeam(teamId, channelId: channelId)
+        }
+        restoringSelection = task
+        let generation = lifecycleGeneration
+        await task.value
+        if generation == lifecycleGeneration { restoringSelection = nil }
+    }
+
     public func selectTeam(_ teamId: String, channelId: String? = nil) async {
         guard teams.contains(where: { $0.id == teamId }) else { return }
-        let previous = currentChannelId
-        currentTeamId = teamId
-        if !loadedTeams.contains(teamId) {
-            do {
-                try await loadTeam(teamId)
-            } catch {
-                report(error)
-                return
-            }
+        let revision = beginNavigation()
+        selectingTeam = revision
+        defer {
+            if selectingTeam == revision { selectingTeam = nil }
         }
-        guard currentTeamId == teamId else { return }
+        guard await ensureTeamLoaded(teamId), revision == navigationRevision else { return }
+        currentTeamId = teamId
         let requested = channelId.flatMap { id -> String? in
             guard let channel = channels[id], channel.teamId.isEmpty || channel.teamId == teamId else { return nil }
             return id
         }
         if let target = requested ?? defaultChannel(teamId: teamId) {
-            await selectChannel(target, previous: previous)
+            await selectChannel(target, revision: revision)
         } else {
             currentChannelId = nil
             onSelectionChange?(currentTeamId, nil)
@@ -443,18 +488,31 @@ public final class ServerSession {
     }
 
     func loadTeam(_ teamId: String) async throws {
-        if let running = teamLoads[teamId] { return try await running.value }
-        let task = Task { try await self.fetchTeam(teamId) }
-        teamLoads[teamId] = task
-        defer { teamLoads[teamId] = nil }
-        try await task.value
+        let generation = lifecycleGeneration
+        let task: Task<Void, Error>
+        if let running = teamLoads[teamId] {
+            task = running
+        } else {
+            task = Task {
+                defer {
+                    if generation == lifecycleGeneration { teamLoads[teamId] = nil }
+                }
+                try checkLifecycle(generation)
+                try await fetchTeam(teamId, generation: generation)
+            }
+            teamLoads[teamId] = task
+        }
+        let result = await task.result
+        try checkLifecycle(generation)
+        try result.get()
     }
 
-    func fetchTeam(_ teamId: String) async throws {
+    private func fetchTeam(_ teamId: String, generation: Int) async throws {
         async let channelsRequest = client.myChannels(teamId: teamId)
         async let membersRequest = client.myChannelMembers(teamId: teamId)
         async let categoriesRequest = client.myCategories(teamId: teamId)
         let (teamChannels, teamMembers, teamCategories) = try await (channelsRequest, membersRequest, categoriesRequest)
+        try checkLifecycle(generation)
         let returned = Set(teamChannels.map(\.id))
         for (id, channel) in channels where !returned.contains(id) && (channel.teamId == teamId || channel.type.isDirectOrGroup) {
             members[id] = nil
@@ -478,10 +536,19 @@ public final class ServerSession {
     }
 
     public func selectChannel(_ channelId: String, previous: String? = nil) async {
-        let previousId = previous ?? currentChannelId
-        if let channel = channels[channelId], !channel.teamId.isEmpty, channel.teamId != currentTeamId {
-            currentTeamId = channel.teamId
+        await selectChannel(channelId, previous: previous, revision: beginNavigation())
+    }
+
+    func selectChannel(_ channelId: String, previous: String? = nil, revision: Int) async {
+        guard revision == navigationRevision else { return }
+        let teamId = channels[channelId]?.teamId.nonEmpty ?? currentTeamId
+        if let teamId, !loadedTeams.contains(teamId), teams.contains(where: { $0.id == teamId }) {
+            guard await ensureTeamLoaded(teamId), revision == navigationRevision else { return }
         }
+        let previousId = previous ?? currentChannelId
+        let generation = lifecycleGeneration
+        channelSelectionRevision = revision
+        currentTeamId = teamId
         currentChannelId = channelId
         if readStatusPollChannelId != channelId { stopReadStatusPolling() }
         manuallyUnread.remove(channelId)
@@ -490,24 +557,34 @@ public final class ServerSession {
         timeline.lastViewedAtOnOpen = members[channelId]?.lastViewedAt ?? 0
         timeline.unreadCountOnOpen = unreadMessageCount(channelId: channelId)
         timelines[channelId] = timeline
-        if let teamId = currentTeamId, !loadedTeams.contains(teamId), teams.contains(where: { $0.id == teamId }) {
-            do {
-                try await loadTeam(teamId)
-            } catch {
-                report(error, silently: true)
-            }
-        }
-        if timeline.loaded {
-            await loadNewer(channelId: channelId)
-        } else {
-            await loadLatest(channelId: channelId)
-        }
-        await loadUnreadPosts(channelId: channelId)
-        guard currentChannelId == channelId else { return }
+        await loadSelectedChannel(channelId)
+        guard generation == lifecycleGeneration, revision == channelSelectionRevision,
+              currentChannelId == channelId, timelines[channelId]?.loaded == true,
+              !manuallyUnread.contains(channelId) else { return }
         let previousChannel = previousId == channelId ? "" : (previousId ?? "")
         async let viewed: Void = markViewed(channelId: channelId, previous: previousChannel)
         async let readStatus: Void = refreshReadStatus(channelId: channelId, restartPolling: true)
         _ = await (viewed, readStatus)
+    }
+
+    func loadSelectedChannel(_ channelId: String) async {
+        if let running = channelLoads[channelId] { return await running.value }
+        let generation = lifecycleGeneration
+        let task = Task {
+            guard !Task.isCancelled, generation == lifecycleGeneration, let timeline = self.timelines[channelId] else { return }
+            if timeline.loaded {
+                await self.loadNewer(channelId: channelId)
+            } else {
+                await self.loadLatest(channelId: channelId)
+            }
+            guard !Task.isCancelled, generation == lifecycleGeneration else { return }
+            await self.loadUnreadPosts(channelId: channelId)
+        }
+        channelLoads[channelId] = task
+        defer {
+            if channelLoads[channelId] == task { channelLoads[channelId] = nil }
+        }
+        await task.value
     }
 
     public func markViewed(channelId: String, previous: String = "") async {
@@ -542,62 +619,58 @@ public final class ServerSession {
         }
     }
 
-    func loadLatest(channelId: String) async {
-        var timeline = timelines[channelId] ?? ChannelTimeline()
-        guard !timeline.isLoading else { return }
-        timeline.isLoading = true
-        timelines[channelId] = timeline
+    private func loadPage(channelId: String, page: PostPage, force: Bool = false) async -> PostList? {
+        guard !Task.isCancelled, force || timelines[channelId]?.isLoading != true else { return nil }
+        let request = UUID()
+        timelineRequests[channelId] = request
+        timelines[channelId, default: ChannelTimeline()].isLoading = true
         let result: Result<PostList, Error>
         do {
-            result = .success(try await client.posts(channelId: channelId, page: .latest(perPage: pageSize), collapsedThreads: collapsedThreads))
+            result = .success(try await client.posts(channelId: channelId, page: page, collapsedThreads: collapsedThreads))
         } catch {
             result = .failure(error)
         }
-        guard var current = timelines[channelId] else { return }
-        current.isLoading = false
+        guard timelineRequests[channelId] == request else { return nil }
+        timelineRequests[channelId] = nil
+        guard timelines[channelId] != nil else { return nil }
+        timelines[channelId]?.isLoading = false
         switch result {
         case .success(let list):
-            ingest(list)
-            let fetched = list.order.reversed().filter { id in posts[id].map(belongsInTimeline) ?? false }
-            let fetchedIds = Set(fetched)
-            let newestFetched = fetched.last.flatMap { posts[$0]?.createAt } ?? Int64.min
-            let newer = current.postIds.filter { id in
-                guard !fetchedIds.contains(id), let post = posts[id] else { return false }
-                return post.createAt > newestFetched
-            }
-            current.postIds = fetched + newer
-            current.hasMoreOlder = list.order.count >= pageSize
-            current.loaded = true
+            return list
         case .failure(let error):
             report(error)
+            return nil
         }
+    }
+
+    func loadLatest(channelId: String, force: Bool = false) async {
+        guard let list = await loadPage(channelId: channelId, page: .latest(perPage: pageSize), force: force),
+              var current = timelines[channelId] else { return }
+        ingest(list)
+        let fetched = list.order.reversed().filter { id in posts[id].map(belongsInTimeline) ?? false }
+        let fetchedIds = Set(fetched)
+        let newestFetched = fetched.last.flatMap { posts[$0]?.createAt } ?? Int64.min
+        let newer = current.postIds.filter { id in
+            guard !fetchedIds.contains(id), let post = posts[id] else { return false }
+            return post.createAt > newestFetched
+        }
+        current.postIds = fetched + newer
+        current.hasMoreOlder = list.order.count >= pageSize
+        current.loaded = true
         timelines[channelId] = current
     }
 
     public func loadOlder(channelId: String) async {
-        guard var timeline = timelines[channelId], timeline.loaded, timeline.hasMoreOlder, !timeline.isLoading,
-              let oldest = timeline.postIds.first(where: { !pendingPostIds.contains($0) })
+        guard let timeline = timelines[channelId], timeline.loaded, timeline.hasMoreOlder,
+              let oldest = timeline.postIds.first(where: { !pendingPostIds.contains($0) }),
+              let list = await loadPage(channelId: channelId, page: .before(postId: oldest, perPage: pageSize)),
+              var current = timelines[channelId]
         else { return }
-        timeline.isLoading = true
-        timelines[channelId] = timeline
-        let result: Result<PostList, Error>
-        do {
-            result = .success(try await client.posts(channelId: channelId, page: .before(postId: oldest, perPage: pageSize), collapsedThreads: collapsedThreads))
-        } catch {
-            result = .failure(error)
-        }
-        guard var current = timelines[channelId] else { return }
-        current.isLoading = false
-        switch result {
-        case .success(let list):
-            ingest(list)
-            let existing = Set(current.postIds)
-            let older = list.order.reversed().filter { id in !existing.contains(id) && (posts[id].map(belongsInTimeline) ?? false) }
-            current.postIds.insert(contentsOf: older, at: 0)
-            current.hasMoreOlder = list.order.count >= pageSize
-        case .failure(let error):
-            report(error)
-        }
+        ingest(list)
+        let existing = Set(current.postIds)
+        let older = list.order.reversed().filter { id in !existing.contains(id) && (posts[id].map(belongsInTimeline) ?? false) }
+        current.postIds.insert(contentsOf: older, at: 0)
+        current.hasMoreOlder = list.order.count >= pageSize
         timelines[channelId] = current
     }
 
@@ -610,27 +683,12 @@ public final class ServerSession {
     }
 
     func loadNewer(channelId: String) async {
-        guard var timeline = timelines[channelId], timeline.loaded, let since = syncedAt(channelId: channelId), since > 0 else {
+        guard timelines[channelId]?.loaded == true, let since = syncedAt(channelId: channelId), since > 0 else {
             await loadLatest(channelId: channelId)
             return
         }
-        guard !timeline.isLoading else { return }
-        timeline.isLoading = true
-        timelines[channelId] = timeline
-        let result: Result<PostList, Error>
-        do {
-            result = .success(try await client.posts(channelId: channelId, page: .since(since), collapsedThreads: collapsedThreads))
-        } catch {
-            result = .failure(error)
-        }
-        guard timelines[channelId] != nil else { return }
-        timelines[channelId]?.isLoading = false
-        switch result {
-        case .success(let list):
-            applyChanges(list)
-        case .failure(let error):
-            report(error)
-        }
+        guard let list = await loadPage(channelId: channelId, page: .since(since)) else { return }
+        applyChanges(list)
     }
 
     func applyChanges(_ list: PostList) {
@@ -642,13 +700,18 @@ public final class ServerSession {
     }
 
     public func openThread(rootId: String) async {
+        let request = UUID()
+        threadRequests[rootId] = request
+        defer {
+            if threadRequests[rootId] == request { threadRequests[rootId] = nil }
+        }
         var state = threads[rootId] ?? ThreadState(rootId: rootId)
         state.isLoading = true
         threads[rootId] = state
         do {
             let list = try await client.postThread(postId: rootId, collapsedThreads: collapsedThreads)
+            guard threadRequests[rootId] == request, var current = threads[rootId] else { return }
             ingest(list)
-            guard var current = threads[rootId] else { return }
             let fetched = list.posts.values.filter { $0.id == rootId || $0.rootId == rootId }.map(\.id)
             let ids = Set(fetched).union(current.postIds)
             current.postIds = ids.compactMap { posts[$0] }
@@ -657,12 +720,14 @@ public final class ServerSession {
             current.isLoading = false
             threads[rootId] = current
         } catch {
+            guard threadRequests[rootId] == request, threads[rootId] != nil else { return }
             threads[rootId]?.isLoading = false
             report(error)
         }
     }
 
     public func closeThread(rootId: String) {
+        threadRequests[rootId] = nil
         threads[rootId] = nil
     }
 
@@ -837,12 +902,14 @@ public final class ServerSession {
     }
 
     public func join(channel: Channel) async {
+        let revision = beginNavigation()
+        let teamId = channel.teamId.nonEmpty ?? currentTeamId
         do {
             let member = try await client.joinChannel(channelId: channel.id, userId: myId)
             channels[channel.id] = channel
             members[channel.id] = member
-            if let teamId = currentTeamId { await reloadCategories(teamId: teamId) }
-            await selectChannel(channel.id)
+            if let teamId { await reloadCategories(teamId: teamId) }
+            await selectChannel(channel.id, revision: revision)
         } catch {
             report(error)
         }
@@ -858,8 +925,13 @@ public final class ServerSession {
     }
 
     public func openDirect(userId: String) async {
+        await openDirect(userId: userId, teamId: nil, revision: beginNavigation())
+    }
+
+    func openDirect(userId: String, teamId: String?, revision: Int) async {
         do {
             let channel = try await client.createDirectChannel(userIds: [myId, userId])
+            guard revision == navigationRevision else { return }
             channels[channel.id] = channel
             if members[channel.id] == nil {
                 members[channel.id] = await quietly { try await client.channelMember(channelId: channel.id) } ?? ChannelMember(channelId: channel.id, userId: myId)
@@ -868,9 +940,11 @@ public final class ServerSession {
             if preferences.contains(where: { $0.category == PreferenceCategory.directChannelShow && $0.name == userId && $0.value == "false" }) {
                 await savePreference(category: PreferenceCategory.directChannelShow, name: userId, value: "true")
             }
-            await selectChannel(channel.id)
+            guard revision == navigationRevision else { return }
+            if let teamId { currentTeamId = teamId }
+            await selectChannel(channel.id, revision: revision)
         } catch {
-            report(error)
+            report(error, silently: revision != navigationRevision)
         }
     }
 

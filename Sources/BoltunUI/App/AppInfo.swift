@@ -37,8 +37,31 @@ public struct AppInfo: Equatable, Sendable {
     }
 }
 
+private struct FontScaleKey: EnvironmentKey {
+    static let defaultValue: Double = 1.0
+}
+
+private struct SpellCheckingKey: EnvironmentKey {
+    static let defaultValue: Bool = true
+}
+
+private struct AppRouterKey: EnvironmentKey {
+    static let defaultValue: AppRouter? = nil
+}
+
 extension EnvironmentValues {
-    @Entry public var fontScale: Double = 1.0
-    @Entry public var spellChecking: Bool = true
-    @Entry public var appRouter: AppRouter? = nil
+    public var fontScale: Double {
+        get { self[FontScaleKey.self] }
+        set { self[FontScaleKey.self] = newValue }
+    }
+
+    public var spellChecking: Bool {
+        get { self[SpellCheckingKey.self] }
+        set { self[SpellCheckingKey.self] = newValue }
+    }
+
+    public var appRouter: AppRouter? {
+        get { self[AppRouterKey.self] }
+        set { self[AppRouterKey.self] = newValue }
+    }
 }

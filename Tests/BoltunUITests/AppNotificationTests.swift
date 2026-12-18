@@ -1,3 +1,4 @@
+import AppKit
 import BoltunKit
 import Foundation
 import Testing
@@ -16,10 +17,29 @@ struct AppNotificationTests {
         #expect(payload.title == "Alice")
         #expect(payload.subtitle == "Alpha")
         #expect(payload.body == "@boltun hi")
-        #expect(payload.threadIdentifier == "c4")
+        #expect(payload.threadIdentifier == "\(id.uuidString):c4")
         #expect(payload.playSound)
         #expect(payload.userInfo == ["serverId": id.uuidString, "teamId": "t2", "channelId": "c4", "rootId": "r1"])
         #expect(NotificationPayload(mention(id), serverName: nil, playSound: false).subtitle == "")
+    }
+
+    @Test func separatesMatchingChannelsAcrossServers() async {
+        let first = Harness.server()
+        let second = Harness.server("Beta", port: 8066)
+        let harness = await Harness.connected([first, second])
+        let center = SilentNotificationCenter()
+        let environment = harness.environment(center: center)
+        environment.launch(startSessions: false)
+        defer {
+            environment.shutdown()
+            environment.mainWindow?.orderOut(nil)
+        }
+        #expect(await eventually { center.removed.contains("\(first.id.uuidString):c1") })
+        #expect(!center.removed.contains("\(second.id.uuidString):c1"))
+        await harness.model.select(serverId: second.id)
+        #expect(await eventually { center.removed.contains("\(second.id.uuidString):c1") })
+        #expect(NotificationPayload(mention(first.id), serverName: nil, playSound: false).threadIdentifier
+            != NotificationPayload(mention(second.id), serverName: nil, playSound: false).threadIdentifier)
     }
 
     @Test func roundTripsRoute() {
@@ -99,12 +119,12 @@ struct AppNotificationTests {
         let router = AppRouter(model: harness.model)
         let coordinator = NotificationCoordinator(model: harness.model, router: router, center: center, dock: dock)
         center.onActivate?(NotificationRoute(mention(server.id, rootId: "r1")))
-        #expect(await eventually { center.removed.contains("c4") })
+        #expect(await eventually { center.removed.contains("\(server.id.uuidString):c4") })
         #expect(dock.activations == 1)
         #expect(harness.model.selectedSession?.currentChannelId == "c4")
         #expect(router.pendingThreadRootId == "r1")
-        await coordinator.channelViewed("c1")
-        #expect(center.removed.last == "c1")
+        await coordinator.channelViewed("c1", serverId: server.id)
+        #expect(center.removed.last == "\(server.id.uuidString):c1")
     }
 }
 

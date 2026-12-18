@@ -9,8 +9,8 @@ final class ImageStore {
     static let shared = ImageStore()
 
     private let cache = NSCache<NSString, NSImage>()
-    private var inflight: [String: Task<NSImage?, Never>] = [:]
-    private var failures: [String: Date] = [:]
+    private var inflight: [String: Task<DecodedImage?, Never>] = [:]
+    private let failures = NSCache<NSString, NSDate>()
     var fetcher: @Sendable (URL, APIClient?) async throws -> Data = { url, client in
         if let client { return try await client.data(at: url) }
         let (data, response) = try await URLSession.shared.data(from: url)
@@ -21,10 +21,12 @@ final class ImageStore {
     init(costLimit: Int = 96 << 20) {
         cache.totalCostLimit = costLimit
         cache.countLimit = 1500
+        failures.countLimit = 1500
     }
 
-    static func key(_ url: URL, maxPixel: CGFloat) -> String {
-        "\(url.absoluteString)#\(Int(maxPixel))"
+    static func key(_ url: URL, client: APIClient?, maxPixel: CGFloat) -> String {
+        let scope = authorizedClient(for: url, client: client)?.cacheID.uuidString ?? "public"
+        return "\(scope)#\(Int(maxPixel))#\(url.absoluteString)"
     }
 
     static func authorizedClient(for url: URL, client: APIClient?) -> APIClient? {
@@ -34,46 +36,52 @@ final class ImageStore {
         return client
     }
 
-    func cached(_ url: URL, maxPixel: CGFloat) -> NSImage? {
-        cache.object(forKey: Self.key(url, maxPixel: maxPixel) as NSString)
+    func cached(_ url: URL, client: APIClient?, maxPixel: CGFloat) -> NSImage? {
+        cache.object(forKey: Self.key(url, client: client, maxPixel: maxPixel) as NSString)
     }
 
-    func insert(_ image: NSImage, for url: URL, maxPixel: CGFloat) {
+    func insert(_ image: NSImage, for url: URL, client: APIClient?, maxPixel: CGFloat) {
         let cost = Int(image.size.width * image.size.height * 4)
-        cache.setObject(image, forKey: Self.key(url, maxPixel: maxPixel) as NSString, cost: cost)
+        cache.setObject(image, forKey: Self.key(url, client: client, maxPixel: maxPixel) as NSString, cost: cost)
     }
 
     func image(for url: URL, client: APIClient?, maxPixel: CGFloat) async -> NSImage? {
-        let key = Self.key(url, maxPixel: maxPixel)
+        let key = Self.key(url, client: client, maxPixel: maxPixel)
         if let hit = cache.object(forKey: key as NSString) { return hit }
-        if let failedAt = failures[key], Date().timeIntervalSince(failedAt) < 60 { return nil }
-        if let running = inflight[key] { return await running.value }
+        if let failedAt = failures.object(forKey: key as NSString), -failedAt.timeIntervalSinceNow < 60 { return nil }
+        if let running = inflight[key] {
+            guard let decoded = await running.value else { return nil }
+            return cache.object(forKey: key as NSString) ?? decoded.makeImage()
+        }
         let authorized = Self.authorizedClient(for: url, client: client)
         let fetch = fetcher
-        let task = Task<NSImage?, Never> {
+        let task = Task<DecodedImage?, Never> {
             guard let data = try? await fetch(url, authorized) else { return nil }
-            let decoded = await Task.detached(priority: .utility) { ImageDecoder.decode(data, maxPixel: maxPixel) }.value
-            return decoded.map { NSImage(cgImage: $0.image, size: NSSize(width: $0.image.width, height: $0.image.height)) }
+            return await Task.detached(priority: .utility) { ImageDecoder.decode(data, maxPixel: maxPixel) }.value
         }
         inflight[key] = task
-        let image = await task.value
+        let image = await task.value?.makeImage()
         inflight[key] = nil
         if let image {
-            insert(image, for: url, maxPixel: maxPixel)
+            insert(image, for: url, client: client, maxPixel: maxPixel)
         } else {
-            failures[key] = Date()
+            failures.setObject(NSDate(), forKey: key as NSString)
         }
         return image
     }
 
     func removeAll() {
         cache.removeAllObjects()
-        failures.removeAll()
+        failures.removeAllObjects()
     }
 }
 
 struct DecodedImage: @unchecked Sendable {
     let image: CGImage
+
+    @MainActor func makeImage() -> NSImage {
+        NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+    }
 }
 
 enum ImageDecoder {
@@ -119,10 +127,11 @@ struct RemoteImage<Placeholder: View>: View {
     var maxPixel: CGFloat = 256
     var contentMode: ContentMode = .fill
     @ViewBuilder var placeholder: () -> Placeholder
-    @State private var loaded: NSImage?
+    @State private var loaded: (key: String, image: NSImage)?
 
     var body: some View {
-        let image = loaded ?? url.flatMap { ImageStore.shared.cached($0, maxPixel: maxPixel) }
+        let key = url.map { ImageStore.key($0, client: client, maxPixel: maxPixel) }
+        let image = loaded?.key == key ? loaded?.image : url.flatMap { ImageStore.shared.cached($0, client: client, maxPixel: maxPixel) }
         Group {
             if let image {
                 Image(nsImage: image)
@@ -133,9 +142,13 @@ struct RemoteImage<Placeholder: View>: View {
                 placeholder()
             }
         }
-        .task(id: url) {
-            guard let url, ImageStore.shared.cached(url, maxPixel: maxPixel) == nil else { return }
-            loaded = await ImageStore.shared.image(for: url, client: client, maxPixel: maxPixel)
+        .task(id: key) {
+            guard let url, let key else {
+                loaded = nil
+                return
+            }
+            guard let image = await ImageStore.shared.image(for: url, client: client, maxPixel: maxPixel), !Task.isCancelled else { return }
+            loaded = (key, image)
         }
     }
 }

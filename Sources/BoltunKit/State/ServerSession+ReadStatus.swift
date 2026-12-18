@@ -58,12 +58,15 @@ extension ServerSession {
             return
         }
         readStatusRefreshing.insert(channelId)
+        var generation: Int
         repeat {
+            generation = lifecycleGeneration
             readStatusQueued.remove(channelId)
             await fetchReadCounts(channelId: channelId)
         } while readStatusQueued.contains(channelId) && isVisibleReadStatusChannel(channelId)
         readStatusQueued.remove(channelId)
         readStatusRefreshing.remove(channelId)
+        guard generation == lifecycleGeneration, isVisibleReadStatusChannel(channelId) else { return }
         let restart = readStatusRestartPending
         readStatusRestartPending = false
         updateReadStatusPolling(restart: restart)
@@ -74,12 +77,15 @@ extension ServerSession {
     }
 
     func fetchReadCounts(channelId: String) async {
+        let generation = lifecycleGeneration
         do {
             async let channelRequest = client.channel(id: channelId)
             async let countsRequest = client.channelMemberReadCounts(channelId: channelId)
             let (channel, counts) = try await (channelRequest, countsRequest)
+            guard generation == lifecycleGeneration, isVisibleReadStatusChannel(channelId) else { return }
             applyReadCounts(channel: channel, counts: counts)
         } catch {
+            guard generation == lifecycleGeneration else { return }
             report(error, silently: true)
         }
     }
@@ -147,6 +153,8 @@ extension ServerSession {
     }
 
     public func stopReadStatusPolling() {
+        readStatusQueued.removeAll()
+        readStatusRestartPending = false
         readStatusPollTask?.cancel()
         readStatusPollTask = nil
         readStatusPollChannelId = nil

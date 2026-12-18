@@ -108,7 +108,7 @@ struct AppShellTests {
         environment.router.openExternalURL(AppInfo.issuesURL)
         #expect(opened == [AppInfo.issuesURL])
         await harness.model.selectedSession?.selectChannel("c2")
-        #expect(await eventually { center.removed.contains("c2") })
+        #expect(await eventually { center.removed.contains("\(harness.model.servers[0].id.uuidString):c2") })
         await environment.deliverTestNotification(title: "T", body: "B")
         #expect(center.posted.last?.title == "T")
         await environment.handle(url: URL(string: "mattermost://chat.example.com:8065/team-two/channels/random")!)

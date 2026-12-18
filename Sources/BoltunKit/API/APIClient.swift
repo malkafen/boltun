@@ -9,7 +9,12 @@ public enum HTTPMethod: String, Sendable {
 
 public struct APIClient: Sendable {
     public let baseURL: URL
-    public var token: String?
+    public private(set) var cacheID = UUID()
+    public var token: String? {
+        didSet {
+            if token != oldValue { cacheID = UUID() }
+        }
+    }
     public let transport: HTTPTransport
 
     public init(baseURL: URL, token: String? = nil, transport: HTTPTransport = URLSessionTransport()) {
@@ -126,7 +131,7 @@ public struct APIClient: Sendable {
 
     public var webSocketURL: URL {
         var components = URLComponents(url: apiBase.appending(path: "websocket"), resolvingAgainstBaseURL: false)!
-        components.scheme = components.scheme == "https" ? "wss" : "ws"
+        components.scheme = components.scheme?.lowercased() == "http" ? "ws" : "wss"
         return components.url!
     }
 }

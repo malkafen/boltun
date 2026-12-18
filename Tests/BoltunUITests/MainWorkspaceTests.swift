@@ -504,12 +504,12 @@ func body(_ request: URLRequest) -> [String: Any] {
             return TestImages.png(seed: url.absoluteString, size: 32)
         }
         let url = URL(string: "http://mm.test/a.png")!
-        async let first = store.image(for: url, client: client, maxPixel: 16)
-        async let second = store.image(for: url, client: client, maxPixel: 16)
-        let (a, b) = await (first, second)
-        #expect(a != nil && b != nil)
+        let first = Task { await store.image(for: url, client: client, maxPixel: 16) != nil }
+        let second = Task { await store.image(for: url, client: client, maxPixel: 16) != nil }
+        #expect(await first.value)
+        #expect(await second.value)
         #expect(counter.value == 1)
-        #expect(store.cached(url, maxPixel: 16)?.size.width == 16)
+        #expect(store.cached(url, client: client, maxPixel: 16)?.size.width == 16)
         _ = await store.image(for: url, client: client, maxPixel: 16)
         #expect(counter.value == 1)
         let bad = URL(string: "http://mm.test/bad")!
@@ -517,7 +517,7 @@ func body(_ request: URLRequest) -> [String: Any] {
         #expect(await store.image(for: bad, client: client, maxPixel: 16) == nil)
         #expect(counter.value == 2)
         store.removeAll()
-        #expect(store.cached(url, maxPixel: 16) == nil)
+        #expect(store.cached(url, client: client, maxPixel: 16) == nil)
         #expect(ImageDecoder.decode(Data([0, 1, 2]), maxPixel: 10) == nil)
     }
 }

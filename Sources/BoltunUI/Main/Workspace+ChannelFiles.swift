@@ -49,8 +49,16 @@ extension Workspace {
     }
 
     func openInChannel(_ file: FileInfo) async {
-        guard !file.postId.isEmpty, let post = await session.openPermalink(postId: file.postId) else { return }
-        await highlight(postId: post.id)
+        guard !file.postId.isEmpty else { return }
+        let sequence = beginScroll()
+        guard let post = await session.openPermalink(postId: file.postId) else { return }
+        await highlight(postId: post.id, sequence: sequence)
+    }
+
+    func closeQuickLook() {
+        guard let owner = quickLookOwner else { return }
+        quickLookOwner = nil
+        QuickLookPanel.shared.close(for: owner)
     }
 
     @discardableResult
@@ -59,25 +67,36 @@ extension Workspace {
             previewImage(file, in: channelFiles.files)
             return .sheet
         }
-        guard let url = await previewCopy(of: file) else { return nil }
+        let cacheID = session.client.cacheID
+        guard let owner = quickLookOwner, let url = await previewCopy(of: file),
+              !Task.isCancelled, owner == quickLookOwner, cacheID == session.client.cacheID else { return nil }
         quickLook(url)
         return .quickLook(url)
     }
 
     @discardableResult
     func previewCopy(of file: FileInfo) async -> URL? {
-        let folder = previewDirectory.appending(path: file.id)
+        guard !file.id.isEmpty, file.id != ".", file.id != "..", !file.id.contains("/") else { return nil }
+        let folder = previewDirectory.appending(path: session.client.cacheID.uuidString).appending(path: file.id)
         let destination = DownloadDestination.uniqueURL(in: folder, filename: file.name) { _ in false }
         if FileManager.default.fileExists(atPath: destination.path) { return destination }
         guard !preparingPreviews.contains(file.id) else { return nil }
-        preparingPreviews.insert(file.id)
-        defer { preparingPreviews.remove(file.id) }
+        let owner = quickLookOwner
+        let cacheID = session.client.cacheID
+        previewRequests[file.id] = (owner, cacheID)
+        defer {
+            if let pending = previewRequests[file.id], pending.owner == owner, pending.cacheID == cacheID {
+                previewRequests[file.id] = nil
+            }
+        }
         do {
             let data = try await session.client.data(at: session.client.fileURL(id: file.id))
+            guard owner == quickLookOwner, cacheID == session.client.cacheID else { return nil }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try data.write(to: destination, options: .atomic)
             return destination
         } catch {
+            guard owner == quickLookOwner, cacheID == session.client.cacheID else { return nil }
             localError = "Preview failed: \(APIError.wrap(error).localizedDescription)"
             return nil
         }

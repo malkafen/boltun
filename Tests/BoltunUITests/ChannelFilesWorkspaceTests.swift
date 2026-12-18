@@ -155,7 +155,7 @@ import Testing
     @Test func concurrentPreviewOfSameFileIsIgnored() async {
         let (workspace, directory) = Self.workspace()
         defer { try? FileManager.default.removeItem(at: directory) }
-        workspace.preparingPreviews.insert("f-doc")
+        workspace.previewRequests["f-doc"] = (workspace.quickLookOwner, workspace.session.client.cacheID)
         #expect(await workspace.previewCopy(of: Self.files[0]) == nil)
     }
 
