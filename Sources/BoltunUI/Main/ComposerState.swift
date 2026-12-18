@@ -105,10 +105,10 @@ final class ComposerState {
     func restoreDeferredPost() {
         guard hasDeferredPost, canRestoreDeferredPost else { return }
         let post = deferredPosts.removeFirst()
+        burnOnRead = post.burnOnRead
         replaceText(post.text)
         uploads = post.uploads
         priority = post.priority
-        burnOnRead = post.burnOnRead
     }
 
     var commandWarning: String? {
@@ -304,12 +304,15 @@ final class ComposerState {
                     }
                 }
                 let draft = self.editingPostId == nil ? self.text : self.draftBeforeEdit
-                if draft.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("/") {
+                let occupied = !draft.isEmpty || self.editingPostId != nil || !self.uploads.isEmpty || !self.priority.isDefault
+                if self.burnOnRead || (previousBurnOnRead && occupied)
+                    || draft.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("/") {
                     self.deferredPosts.append(DeferredPost(
                         text: previousText, uploads: previousUploads, priority: previousPriority, burnOnRead: previousBurnOnRead
                     ))
                     return
                 }
+                self.burnOnRead = previousBurnOnRead
                 let restored = [draft, previousText].filter { !$0.isEmpty }.joined(separator: "\n")
                 if self.editingPostId == nil {
                     self.replaceText(restored)
@@ -318,7 +321,6 @@ final class ComposerState {
                 }
                 self.uploads += previousUploads
                 if self.priority.isDefault { self.priority = previousPriority }
-                if !self.burnOnRead { self.burnOnRead = previousBurnOnRead }
             }
         }
         let previous = sendChain

@@ -70,7 +70,7 @@ or [benchmark scripts](scripts/bench/run.sh).
 - Sync account notification preferences with the Mattermost web app for each server.
 - See who has read a direct or group message. One checkmark means sent, two gray checkmarks mean some recipients have seen it, and two blue checkmarks mean everyone has seen it. You can turn this off in Settings.
 - Mark messages as important or urgent. If your server allows it, you can request acknowledgements, see who responded and enable persistent notifications for urgent messages.
-- On servers with burn-on-read enabled, send messages that disappear after a countdown. The countdown starts when the recipient reveals the message.
+- On servers with burn-on-read enabled, send messages that disappear after a countdown. The countdown starts when the recipient reveals the message. If burn on read becomes unavailable, Boltun blocks the send. Use **Restore** in an empty composer to retry a failed disappearing message separately from a new draft.
 
 Boltun uses a dark theme and focuses on text chat. Audio and video calls are not supported.
 

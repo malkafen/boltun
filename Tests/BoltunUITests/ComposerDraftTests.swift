@@ -92,6 +92,45 @@ import Testing
         #expect(try ComposerState(target: target, session: self.session()).text == "newer")
     }
 
+    @Test(arguments: [false, true])
+    func failedSendsKeepBurnOnReadSeparateFromRegularDrafts(burnFirst: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: home) }
+        let (workspace, gate, composer) = MainComposerQueueTests().make { _ in 500 }
+        let session = workspace.session
+        session.drafts = try TextDrafts(storage: storage, server: server) { Issue.record("Draft write failed") }
+        session.config = ClientConfig(values: Fixture.licensedValues)
+        session.license = ClientLicense(values: ["IsLicensed": "true", "SkuShortName": "entry"])
+        composer.setBurnOnRead(burnFirst)
+        composer.replaceText("first")
+        let send = try #require(composer.submit())
+        #expect(await eventually { gate.waitingCount == 1 })
+        composer.setBurnOnRead(!burnFirst)
+        composer.replaceText("second")
+        gate.releaseOne()
+        await send.value
+        #expect(composer.hasDeferredPost)
+        #expect(composer.text == "second")
+        #expect(composer.burnOnRead == !burnFirst)
+        #expect(session.draft(channelId: "town", rootId: "") == (burnFirst ? "second" : ""))
+        session.drafts?.flush()
+        #expect(FileManager.default.fileExists(atPath: file.path) == burnFirst)
+        composer.replaceText("")
+        composer.setBurnOnRead(false)
+        composer.restoreDeferredPost()
+        #expect(composer.text == "first")
+        #expect(composer.burnOnRead == burnFirst)
+        session.drafts?.flush()
+        #expect(FileManager.default.fileExists(atPath: file.path) == !burnFirst)
+        #expect(session.draft(channelId: "town", rootId: "") == (burnFirst ? "" : "first"))
+        let retry = try #require(composer.submit())
+        #expect(await eventually { gate.waitingCount == 1 })
+        gate.releaseOne()
+        await retry.value
+        let request = try #require(gate.inner.requests("POST", "posts").last)
+        #expect(body(request)["type"] as? String == (burnFirst ? "burn_on_read" : ""))
+        #expect(body(request)["message"] as? String == "first")
+    }
+
     @Test func successfulSendRemovesDraftAndFailureRestoresIt() async throws {
         defer { try? FileManager.default.removeItem(at: home) }
         let transport = Fixture.transport()
