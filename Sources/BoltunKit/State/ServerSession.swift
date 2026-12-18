@@ -66,6 +66,7 @@ public final class ServerSession {
     public internal(set) var pendingPostIds: Set<String> = []
     public internal(set) var collapsedThreads = false
     public internal(set) var channelMemberCounts: [String: Int] = [:]
+    public internal(set) var pendingReminderPostIds = Set<String>()
     public internal(set) var revealingPostIds: Set<String> = []
     public internal(set) var readCounts: [String: [MemberReadCount]] = [:]
     public internal(set) var readStatusEnabled = true

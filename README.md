@@ -63,6 +63,9 @@ or [benchmark scripts](scripts/bench/run.sh).
 - Get native macOS notifications grouped by server and channel, plus an unread badge in the Dock.
 - Mute channels and conversations, or silence a team locally. Choose which thread replies, mentions and keywords trigger notifications.
 - Sync account notification preferences with the Mattermost web app for each server.
+- Choose **Remind Me About This** from a message menu. Pick 30 minutes, 1 hour, 2 hours, tomorrow at 9 AM or a custom time.
+  Boltun uses your Mattermost time zone when available. Mattermost delivers the reminder even if Boltun is closed.
+  Setting another reminder on the same message replaces the previous time.
 - See who has read a direct or group message. One checkmark means sent, two gray checkmarks mean some recipients have seen it, and two blue checkmarks mean everyone has seen it. You can turn this off in Settings.
 - Mark messages as important or urgent. If your server allows it, you can request acknowledgements, see who responded and enable persistent notifications for urgent messages.
 - On servers with burn-on-read enabled, send messages that disappear after a countdown. The countdown starts when the recipient reveals the message.

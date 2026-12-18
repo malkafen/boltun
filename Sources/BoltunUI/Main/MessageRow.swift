@@ -84,6 +84,8 @@ struct MessageRow: View, Equatable {
     @State private var hovering: Bool
     @State private var pickerShown = false
     @State private var allReactionsShown = false
+    @State private var choosingReminder = false
+    @State private var reminderConfirmation: Date?
     @State private var allReactionsTab = ReactionTab.all
     @Environment(\.fontScale) private var fontScale
 
@@ -122,6 +124,16 @@ struct MessageRow: View, Equatable {
                             Task { await workspace.toggleAcknowledgement(postId: acknowledgement.postId) }
                         }
                     }
+                    if let date = reminderConfirmation {
+                        let time = TimeFormatting.format(date, "MMM d, yyyy 'at' h:mm a z", calendar: workspace.reminderCalendar)
+                        Label("Reminder set for \(time)", systemImage: "clock.badge.checkmark")
+                            .scaledFont(11.5, weight: .medium)
+                            .foregroundStyle(Theme.link)
+                            .task(id: date) {
+                                try? await Task.sleep(for: .seconds(5))
+                                if !Task.isCancelled { reminderConfirmation = nil }
+                            }
+                    }
                     if !model.reactions.isEmpty { reactions }
                     if !inThread {
                         if let thread = model.thread {
@@ -154,6 +166,9 @@ struct MessageRow: View, Equatable {
         }
         .onHover { hovering = $0 }
         .contextMenu { menuItems }
+        .sheet(isPresented: $choosingReminder) {
+            PostReminderPicker(workspace: workspace, onConfirm: scheduleReminder)
+        }
     }
 
     var background: Color {
@@ -355,12 +370,32 @@ struct MessageRow: View, Equatable {
         if let following = model.following {
             Button(following ? "Unfollow Thread" : "Follow Thread", action: toggleFollow)
         }
+        if workspace.session.canSetReminder(for: post) {
+            Menu("Remind Me About This") {
+                ForEach(ReminderPreset.allCases, id: \.self) { preset in
+                    Button(preset.rawValue) {
+                        if let date = preset.date(from: workspace.now(), calendar: workspace.reminderCalendar) {
+                            scheduleReminder(date)
+                        }
+                    }
+                }
+                Divider()
+                Button("Custom…") { choosingReminder = true }
+            }
+            .disabled(workspace.session.pendingReminderPostIds.contains(post.id))
+        }
         if !model.reactions.isEmpty && !post.isDeleted {
             Button(ReactionText.viewAllTitle) { showAllReactions(.all) }
         }
         if model.isMine {
             Divider()
             Button("Delete", role: .destructive) { workspace.requestDelete(post) }
+        }
+    }
+
+    func scheduleReminder(_ date: Date) {
+        Task {
+            if await workspace.session.setReminder(postId: post.id, at: date) { reminderConfirmation = date }
         }
     }
 
