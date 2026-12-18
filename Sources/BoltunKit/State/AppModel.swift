@@ -92,6 +92,15 @@ public final class AppModel {
         if let existing = sessions[server.id] { return existing }
         let token = credentials.token(for: server.id)
         let session = ServerSession(serverId: server.id, client: APIClient(baseURL: server.url, token: token, transport: transport), realtimeFactory: realtimeFactory)
+        if let storage = store as? UserStorage {
+            do {
+                session.drafts = try TextDrafts(storage: storage, server: server) { [weak session] in
+                    session?.lastError = "Could not save local drafts."
+                }
+            } catch {
+                session.lastError = "Could not open local drafts."
+            }
+        }
         session.isAppActive = { [weak self] in
             guard let self else { return false }
             return self.isAppActive() && self.selectedServerId == server.id
@@ -176,7 +185,10 @@ public final class AppModel {
     }
 
     public func appDidResignActive() {
-        for session in sessions.values { session.stopReadStatusPolling() }
+        for session in sessions.values {
+            session.drafts?.flush()
+            session.stopReadStatusPolling()
+        }
     }
 
     public func selectServer(at index: Int) async {
@@ -220,6 +232,7 @@ public final class AppModel {
         servers[index].name = server.name
         servers[index].url = server.url
         if urlChanged {
+            discardDrafts(serverId: server.id)
             loginAttempts[server.id] = nil
             sessions[server.id]?.stop()
             sessions[server.id] = nil
@@ -229,7 +242,14 @@ public final class AppModel {
         persist()
     }
 
+    private func discardDrafts(serverId: UUID) {
+        sessions[serverId]?.drafts?.discard()
+        sessions[serverId]?.drafts = nil
+        try? (store as? UserStorage)?.removeDrafts(serverId: serverId)
+    }
+
     public func removeServer(_ serverId: UUID) async {
+        discardDrafts(serverId: serverId)
         loginAttempts[serverId] = nil
         if let session = sessions[serverId] {
             session.stop()
@@ -291,6 +311,7 @@ public final class AppModel {
     }
 
     public func logout(serverId: UUID) async {
+        discardDrafts(serverId: serverId)
         loginAttempts[serverId] = nil
         let session = sessions.removeValue(forKey: serverId)
         session?.stop()

@@ -88,6 +88,7 @@ public final class ServerSession {
         didSet { if teamLayout != oldValue { onTeamLayoutChange?(teamLayout) } }
     }
 
+    @ObservationIgnored var drafts: TextDrafts?
     @ObservationIgnored public var onNotification: ((MentionNotification) -> Void)?
     @ObservationIgnored public var onUnauthorized: (() -> Void)?
     @ObservationIgnored public var onSelectionChange: ((String?, String?) -> Void)?
@@ -359,6 +360,7 @@ public final class ServerSession {
     }
 
     public func stop() {
+        drafts?.flush()
         stopRealtime()
         connection = .idle
     }
