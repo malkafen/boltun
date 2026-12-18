@@ -54,6 +54,7 @@ or [benchmark scripts](scripts/bench/run.sh).
 
 - Press ⇧⌘F to search messages. Use ⌘K to jump to a channel or direct message.
 - Read and write Markdown, code blocks, tables, emoji and @mentions. Attach files and open images at full resolution.
+- Choose **Pin to Channel** from a message menu. Click the pin in the channel header to see pinned messages, jump to a post or reply, or unpin it for everyone.
 - See edits, deletions, reactions, typing indicators and availability in real time. Set your own status from the sidebar.
 - Open replies in a side pane or turn off **Collapsed reply threads** in Settings to read them inline.
 - Choose **Save for Later** on a message or reply. Open the bookmark next to **Find channel** to browse saved messages across teams on this server, jump to the original or remove a bookmark. Saves sync with Mattermost.

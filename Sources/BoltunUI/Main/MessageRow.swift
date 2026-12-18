@@ -368,7 +368,10 @@ struct MessageRow: View, Equatable {
         }
         Button("Copy Text") { workspace.copyText(post) }
         Button("Copy Link") { workspace.copyLink(post) }
-        Button(post.isPinned ? "Unpin from Channel" : "Pin to Channel") { Task { await workspace.togglePin(post) } }
+        if !post.isDeleted && !workspace.session.isPending(postId: post.id) {
+            Button(post.isPinned ? "Unpin from Channel" : "Pin to Channel") { Task { await workspace.togglePin(post) } }
+                .disabled(workspace.session.pendingPins.contains(post.id))
+        }
         if let following = model.following {
             Button(following ? "Unfollow Thread" : "Follow Thread", action: toggleFollow)
         }

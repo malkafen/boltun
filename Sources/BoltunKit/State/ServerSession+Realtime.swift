@@ -186,6 +186,9 @@ extension ServerSession {
             if merged.metadata.reactions.isEmpty { merged.metadata.reactions = old.metadata.reactions }
             merged = merged.mergingThreadSummary(from: old).mergingReadInfo(from: old)
         }
+        if (posts[post.id]?.isPinned ?? false) != merged.isPinned {
+            pinRevisions[post.channelId, default: 0] += 1
+        }
         posts[post.id] = merged
         trackBurnOnRead(merged)
     }

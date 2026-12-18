@@ -183,6 +183,7 @@ enum TimelineBuilder {
 
     static func canGroup(_ post: Post, after previous: Post) -> Bool {
         guard post.userId == previous.userId, !post.isSystemMessage, !previous.isSystemMessage else { return false }
+        guard !post.isPinned, !previous.isPinned else { return false }
         guard !hasReadInfoHeader(post), !hasReadInfoHeader(previous) else { return false }
         guard post.overrideUsername == previous.overrideUsername else { return false }
         guard post.createAt - previous.createAt <= groupingWindow, post.createAt >= previous.createAt else { return false }
