@@ -381,6 +381,9 @@ struct MessageRow: View, Equatable {
 
     @ViewBuilder var menuItems: some View {
         Button("Reply") { Task { await workspace.reply(to: post) } }
+        if workspace.session.canMarkUnread(post) {
+            Button("Mark as Unread") { Task { await workspace.session.markUnread(postId: post.id) } }
+        }
         if model.isMine && !model.isSystem {
             Button("Edit") { workspace.beginEdit(post) }
             if workspace.session.canViewEditHistory(of: post) {
