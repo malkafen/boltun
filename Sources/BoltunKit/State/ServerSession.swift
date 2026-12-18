@@ -69,6 +69,7 @@ public final class ServerSession {
     public private(set) var savedPostIds = Set<String>()
     var savedPostRequests: [String: UUID] = [:]
     public internal(set) var posts: [String: Post] = [:]
+    public internal(set) var ephemeralPosts: [Post] = []
     public internal(set) var timelines: [String: ChannelTimeline] = [:]
     public internal(set) var threads: [String: ThreadState] = [:]
     public internal(set) var typing: [String: [String: Date]] = [:]
@@ -369,6 +370,7 @@ public final class ServerSession {
     }
 
     func stopRealtime() {
+        ephemeralPosts.removeAll()
         lifecycleGeneration += 1
         savedPostRequests.removeAll()
         navigationRevision += 1
@@ -388,6 +390,7 @@ public final class ServerSession {
     }
 
     public func updateToken(_ token: String?) {
+        if token != client.token { ephemeralPosts.removeAll() }
         client.token = token
     }
 
@@ -1195,6 +1198,7 @@ public final class ServerSession {
     }
 
     func removeChannelMembership(_ channelId: String) {
+        ephemeralPosts.removeAll { $0.channelId == channelId }
         members[channelId] = nil
         timelines[channelId] = nil
         for request in removalsDuringCreation.keys { removalsDuringCreation[request]?.insert(channelId) }

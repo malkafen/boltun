@@ -35,6 +35,15 @@ final class ComposerState {
     var selectedIndex = 0
     private(set) var query: AutocompleteQuery?
     private(set) var pendingSends = 0
+    private(set) var isExecutingCommand = false
+    private var deferredPosts: [DeferredPost] = []
+
+    private struct DeferredPost {
+        var text: String
+        var uploads: [PendingUpload]
+        var priority: PostPriority
+        var burnOnRead: Bool
+    }
     private(set) var focusRevision = 0
     var editorHeight: CGFloat = 20
     private(set) var priority = PostPriority()
@@ -83,8 +92,43 @@ final class ComposerState {
 
     var burnOnReadUnavailable: Bool { editingPostId == nil && burnOnRead && !supportsBurnOnRead }
 
+    var isSlashCommand: Bool {
+        editingPostId == nil && trimmedText.hasPrefix("/") && !trimmedText.hasPrefix("//")
+    }
+
+    var hasDeferredPost: Bool { !deferredPosts.isEmpty }
+
+    var canRestoreDeferredPost: Bool {
+        editingPostId == nil && text.isEmpty && uploads.isEmpty && priority.isDefault && !burnOnRead && pendingSends == 0
+    }
+
+    func restoreDeferredPost() {
+        guard hasDeferredPost, canRestoreDeferredPost else { return }
+        let post = deferredPosts.removeFirst()
+        replaceText(post.text)
+        uploads = post.uploads
+        priority = post.priority
+        burnOnRead = post.burnOnRead
+    }
+
+    var commandWarning: String? {
+        guard isSlashCommand else { return nil }
+        if !uploads.isEmpty { return "Remove attachments to run a command." }
+        if burnOnRead || !priority.isDefault { return "Turn off burn on read and priority to run a command." }
+        if trimmedText.split(whereSeparator: \.isWhitespace).first?.lowercased() == "/leave" {
+            if target.isThread { return "Use /leave in the channel, outside the thread." }
+            if session.channels[target.channelId]?.type == .private { return "Use the channel menu to leave a private channel." }
+        }
+        return nil
+    }
+
+    var ephemeralReply: Post? {
+        session.ephemeralPosts.last { $0.channelId == target.channelId && $0.rootId == target.rootId }
+    }
+
     var canSend: Bool {
-        guard !isOverLimit, session.channels[target.channelId]?.isArchived != true else { return false }
+        guard !isOverLimit, !isExecutingCommand, session.channels[target.channelId]?.isArchived != true else { return false }
+        if isSlashCommand { return pendingSends == 0 && trimmedText.count > 1 && commandWarning == nil }
         if editingPostId != nil { return !trimmedText.isEmpty }
         guard !isUploading, !burnOnReadUnavailable else { return false }
         return !trimmedText.isEmpty || !uploadedFileIds.isEmpty
@@ -208,7 +252,28 @@ final class ComposerState {
                 self.editingPostId = postId
                 self.replaceText(restore)
             }
+        } else if isSlashCommand {
+            let original = text
+            let teamId = session.channels[target.channelId]?.teamId ?? ""
+            let selectedTeamId = teamId.isEmpty ? session.currentTeamId ?? "" : teamId
+            let account = session.client.cacheID
+            isExecutingCommand = true
+            operation = { [weak self] in
+                guard let self else { return }
+                defer { self.isExecutingCommand = false }
+                guard self.session.client.cacheID == account else { return }
+                let sent = await self.session.executeCommand(
+                    message, channelId: self.target.channelId, teamId: selectedTeamId, rootId: self.target.rootId
+                )
+                guard sent else { return }
+                if self.editingPostId != nil {
+                    if self.draftBeforeEdit == original { self.draftBeforeEdit = "" }
+                } else if self.text == original {
+                    self.replaceText("")
+                }
+            }
         } else {
+            let postText = message.hasPrefix("//") ? String(message.dropFirst()) : message
             let fileIds = uploadedFileIds
             let previousText = text
             let previousUploads = uploads
@@ -226,7 +291,7 @@ final class ComposerState {
                 guard let self else { return }
                 if !sentBurnOnRead || self.session.canSendBurnOnRead(channelId: self.target.channelId) {
                     let sent = await self.session.send(
-                        message,
+                        postText,
                         channelId: self.target.channelId,
                         rootId: self.target.rootId,
                         fileIds: fileIds,
@@ -239,6 +304,12 @@ final class ComposerState {
                     }
                 }
                 let draft = self.editingPostId == nil ? self.text : self.draftBeforeEdit
+                if draft.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("/") {
+                    self.deferredPosts.append(DeferredPost(
+                        text: previousText, uploads: previousUploads, priority: previousPriority, burnOnRead: previousBurnOnRead
+                    ))
+                    return
+                }
                 let restored = [draft, previousText].filter { !$0.isEmpty }.joined(separator: "\n")
                 if self.editingPostId == nil {
                     self.replaceText(restored)

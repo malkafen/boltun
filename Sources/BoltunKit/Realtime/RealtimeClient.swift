@@ -106,6 +106,8 @@ public actor RealtimeClient {
         (events, continuation) = AsyncStream.makeStream(of: RealtimeEvent.self, bufferingPolicy: .unbounded)
     }
 
+    var isEstablished: Bool { connection != nil && established }
+
     public func start() {
         guard loop == nil, !stopped else { return }
         loop = Task { await self.run() }

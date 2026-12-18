@@ -10,6 +10,20 @@ struct ComposerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let reply = state.ephemeralReply {
+                EphemeralReplyView(post: reply, workspace: workspace)
+            }
+            if state.hasDeferredPost {
+                HStack {
+                    Text("A message failed to send. Restore it into an empty composer.").foregroundStyle(Theme.warning)
+                    Button("Restore") { state.restoreDeferredPost() }.disabled(!state.canRestoreDeferredPost)
+                }
+                .scaledFont(11.5)
+                .padding(.bottom, 5)
+            }
+            if let warning = state.commandWarning {
+                Text(warning).scaledFont(11.5).foregroundStyle(Theme.warning).padding(.bottom, 5)
+            }
             if state.editingPostId != nil {
                 HStack(spacing: 6) {
                     Image(systemName: "pencil")
@@ -84,7 +98,7 @@ struct ComposerView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!state.canSend)
-                    .help(state.editingPostId == nil ? "Send (Enter)" : "Save (Enter)")
+                    .help(state.isSlashCommand ? "Run command (Enter)" : state.editingPostId == nil ? "Send (Enter)" : "Save (Enter)")
                 }
             }
             .padding(.horizontal, 12)
@@ -117,6 +131,41 @@ struct ComposerView: View {
             let urls = panel.urls
             Task { @MainActor in state.attach(fileURLs: urls) }
         }
+    }
+}
+
+private struct EphemeralReplyView: View {
+    let post: Post
+    let workspace: Workspace
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Label("Only visible to you", systemImage: "eye.slash")
+                    .scaledFont(11.5)
+                    .foregroundStyle(Theme.textSecondary)
+                Spacer()
+                IconButton(systemName: "xmark", help: "Dismiss") {
+                    workspace.session.dismissEphemeral(id: post.id)
+                }
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    if !post.message.isEmpty {
+                        let blocks = workspace.renderCache.blocks(for: post, context: workspace.markupContext())
+                        MessageBody(blocks: blocks, client: workspace.session.client)
+                    }
+                    if !post.attachments.isEmpty { AttachmentsView(attachments: post.attachments) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 140)
+            .fixedSize(horizontal: false, vertical: true)
+            .id(post.id)
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.popover))
+        .padding(.bottom, 6)
     }
 }
 
