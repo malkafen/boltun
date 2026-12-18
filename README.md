@@ -85,6 +85,16 @@ Boltun uses a dark theme and focuses on text chat. Audio and video calls are not
 The app is ad-hoc signed. If macOS blocks the first launch, follow
 [Apple’s instructions for opening an app from an unidentified developer](https://support.apple.com/guide/mac-help/mh40616/mac).
 
+### Local files
+
+Boltun stores servers and preferences in `~/.config/boltun/config.json` and the last selected server, teams and
+channels in `~/.local/share/boltun/navigation.json`. Session tokens stay in macOS Keychain. Downloads go to
+Downloads unless you choose another folder in Settings.
+
+On upgrade, if there is no configuration yet, Boltun copies settings and navigation from
+`~/Library/Application Support/Boltun/state.json`. It leaves the original file in place for rollback.
+Debug automation uses a separate [test credential file](docs/automation.md). Sign in again if you used that mode before.
+
 ## Build from source
 
 On macOS Sequoia, install the Command Line Tools for Xcode 16.4 (Swift 6.1.2) or use a compatible Xcode installation.

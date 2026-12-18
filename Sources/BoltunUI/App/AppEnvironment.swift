@@ -60,7 +60,7 @@ public final class AppEnvironment: AutomationHost {
     }
 
     public static func live() -> AppEnvironment {
-        let model = AppModel(store: FileAppStateStore(fileURL: FileAppStateStore.defaultURL()), credentials: credentialStore())
+        let model = AppModel(store: UserStorage(), credentials: credentialStore())
         let center: NotificationPosting = SystemNotificationCenter.isAvailable ? SystemNotificationCenter() : SilentNotificationCenter()
         return AppEnvironment(model: model, center: center, dock: AppKitDock(), loginItem: SystemLoginItem())
     }

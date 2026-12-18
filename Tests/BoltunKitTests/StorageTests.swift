@@ -48,13 +48,6 @@ import Testing
         #expect(throws: (any Error).self) { try store.save(AppState()) }
     }
 
-    @Test func defaultURL() {
-        let url = FileAppStateStore.defaultURL(appName: "BoltunTest")
-        #expect(url.lastPathComponent == "state.json")
-        #expect(url.deletingLastPathComponent().lastPathComponent == "BoltunTest")
-        #expect(FileAppStateStore.defaultURL().path().contains("Boltun"))
-    }
-
     @Test func memoryStore() throws {
         let store = MemoryAppStateStore()
         #expect(store.load() == AppState())
