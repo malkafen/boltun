@@ -49,6 +49,7 @@ or [benchmark scripts](scripts/bench/run.sh).
 - Sign in with a password, multi-factor authentication, a personal access token or single sign-on (SSO), depending on your server settings.
 - Drag teams to reorder them or pin favorites above the divider. Use ⌃⌘1–9 to jump to a team and ⌃⌘↑ or ⌃⌘↓ to cycle through teams.
 - Reconnect automatically when your Mac wakes up.
+- In Direct Messages, choose **Group Message**, select 2 to 7 other people and click **Open Group**. Selecting the same people reopens their existing conversation.
 
 ### Messages and threads
 
