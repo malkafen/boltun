@@ -127,6 +127,9 @@ struct WorkspaceView: View {
             workspace.closeQuickLook()
             ImageViewerPresenter.shared.close(for: workspace)
         }
+        .sheet(item: $workspace.forwardMessage) { message in
+            ForwardMessageSheet(workspace: workspace, message: message)
+        }
         .sheet(item: $workspace.notificationPreferences) { target in
             ChannelNotificationsSheet(workspace: workspace, channelId: target.id)
         }

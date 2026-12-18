@@ -59,6 +59,7 @@ final class Workspace {
     var showDirectMessages = false
     var pendingDeletion: Post?
     var pendingBurn: Post?
+    var forwardMessage: ForwardMessage?
     var previewFile: FileInfo?
     var previewGallery: [FileInfo] = []
     var notificationPreferences: ChannelNotificationsTarget?
