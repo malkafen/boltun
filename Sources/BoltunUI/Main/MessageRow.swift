@@ -366,6 +366,11 @@ struct MessageRow: View, Equatable {
             }
             .disabled(workspace.session.isSavingPost(post.id))
         }
+        if workspace.session.canForwardPost(post) {
+            Button("Forward…") {
+                workspace.forwardMessage = ForwardMessage(session: workspace.session, postId: post.id)
+            }
+        }
         Button("Copy Text") { workspace.copyText(post) }
         Button("Copy Link") { workspace.copyLink(post) }
         if !post.isDeleted && !workspace.session.isPending(postId: post.id) {
