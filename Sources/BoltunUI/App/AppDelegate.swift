@@ -4,6 +4,7 @@ import SwiftUI
 
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
+    var workspaceNotifications = NSWorkspace.shared.notificationCenter
     public lazy var environment = AppEnvironment.live()
 
     public func applicationWillFinishLaunching(_ notification: Notification) {
@@ -15,6 +16,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
         installURLHandler()
         environment.launch()
+        workspaceNotifications.addObserver(
+            self, selector: #selector(didWake(_:)), name: NSWorkspace.didWakeNotification, object: nil
+        )
+    }
+
+    @objc private func didWake(_ notification: Notification) {
+        for session in environment.model.sessions.values {
+            session.reconnectRealtime()
+        }
     }
 
     public func applicationDidBecomeActive(_ notification: Notification) {
@@ -35,6 +45,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        workspaceNotifications.removeObserver(self, name: NSWorkspace.didWakeNotification, object: nil)
         environment.shutdown()
     }
 

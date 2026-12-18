@@ -49,6 +49,8 @@ final class Workspace {
     let serverURL: URL
     var rightPane: RightPane?
     var searchQuery = ""
+    private(set) var searchedTerms = ""
+    @ObservationIgnored private var searchRevision = 0
     var searchResults: [Post] = []
     var isSearching = false
     var showQuickSwitcher = false
@@ -71,9 +73,18 @@ final class Workspace {
     var profilePopover: ProfilePresentation?
     @ObservationIgnored var membersPanel: ChannelMembersModel?
     @ObservationIgnored var membersSearchDebounce: Duration = .milliseconds(100)
-    var preparingPreviews: Set<String> = []
+    var previewRequests: [String: (owner: UUID?, cacheID: UUID)] = [:]
+    var preparingPreviews: Set<String> {
+        Set(previewRequests.compactMap { id, request in
+            request.owner == quickLookOwner && request.cacheID == session.client.cacheID ? id : nil
+        })
+    }
     @ObservationIgnored let channelFiles: ChannelFilesModel
-    @ObservationIgnored var quickLook: (URL) -> Void = { QuickLookPanel.shared.preview($0) }
+    var quickLookOwner: UUID? = UUID()
+    @ObservationIgnored lazy var quickLook: (URL) -> Void = { [weak self] url in
+        guard let owner = self?.quickLookOwner else { return }
+        QuickLookPanel.shared.preview(url, owner: owner)
+    }
     @ObservationIgnored var previewDirectory: URL = FileManager.default.temporaryDirectory.appending(path: "Boltun Previews")
     @ObservationIgnored var scrollReport = ScrollReport()
     @ObservationIgnored var scrollSequence = 0
@@ -161,23 +172,26 @@ final class Workspace {
     func search() async {
         let terms = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !terms.isEmpty else { return }
+        if threadRootId != nil { closeRightPane() }
         rightPane = .search
+        searchRevision += 1
+        let revision = searchRevision
+        searchedTerms = terms
         isSearching = true
-        searchResults = await session.search(terms)
+        let results = await session.search(terms)
+        guard revision == searchRevision else { return }
+        searchResults = results
         isSearching = false
     }
 
     func jump(to post: Post) async {
+        let sequence = beginScroll()
         if session.currentChannelId != post.channelId { await session.selectChannel(post.channelId) }
-        await highlight(postId: post.id)
+        await highlight(postId: post.id, sequence: sequence)
     }
 
     func select(channelId: String) async {
-        guard channelId != session.currentChannelId else {
-            await session.markCurrentChannelViewedIfUnread()
-            return
-        }
-        await session.selectChannel(channelId)
+        await session.switchChannel(id: channelId)
     }
 
     var navigationOrder: [String] {
@@ -267,8 +281,8 @@ final class Workspace {
     }
 
     func reply(to post: Post) async {
-        await openThread(rootId: post.threadId)
         composer(for: ComposerTarget(channelId: post.channelId, rootId: post.threadId)).requestFocus()
+        await openThread(rootId: post.threadId)
     }
 
     func beginEdit(_ post: Post) {

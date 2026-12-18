@@ -148,7 +148,7 @@ enum ViewerFixture {
         let file = ViewerFixture.file()
         let (workspace, _) = ViewerFixture.workspace([file.id: ViewerImages.png(width: 400, height: 200)])
         let placeholder = NSImage(size: NSSize(width: 70, height: 35))
-        ImageStore.shared.insert(placeholder, for: workspace.session.client.filePreviewURL(id: file.id), maxPixel: ImageThumbnail.maxPixel)
+        ImageStore.shared.insert(placeholder, for: workspace.session.client.filePreviewURL(id: file.id), client: workspace.session.client, maxPixel: ImageThumbnail.maxPixel)
         let model = ViewerFixture.model(workspace, file)
         model.start()
         #expect(model.content?.quality == .preview)

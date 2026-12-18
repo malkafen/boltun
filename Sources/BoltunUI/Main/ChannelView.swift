@@ -39,6 +39,7 @@ struct ChannelView: View {
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
             guard let channelId = session.currentChannelId else { return false }
             let composer = workspace.composer(for: ComposerTarget(channelId: channelId))
+            guard composer.canAttach else { return false }
             FileDrop.load(providers) { urls in composer.attach(fileURLs: urls) }
             return true
         }

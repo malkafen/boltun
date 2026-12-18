@@ -19,7 +19,7 @@ extension AppRouter {
         reportRouteError(nil)
         let serverId = match.server.id
         if model.selectedServerId != serverId { await model.select(serverId: serverId) }
-        guard let session = await connectedSession(serverId) else { return false }
+        guard let session = await connectedSession(serverId), model.selectedSession === session else { return false }
         let opened: Bool
         switch match.route {
         case .server:
@@ -35,12 +35,13 @@ extension AppRouter {
         case .thread(_, let rootId):
             opened = await openPermalink(rootId, in: session, forceThread: true)
         }
+        guard model.selectedSession === session else { return false }
         if !opened { reportRouteError(session.lastError ?? "Could not open link") }
         return opened
     }
 
     func openPermalink(_ postId: String, in session: ServerSession, forceThread: Bool = false) async -> Bool {
-        guard let post = await session.openPermalink(postId: postId) else { return false }
+        guard let post = await session.openPermalink(postId: postId), model.selectedSession === session else { return false }
         send(.highlightPost(postId: post.id))
         if forceThread || !post.rootId.isEmpty {
             send(.openThread(rootId: post.rootId.isEmpty ? post.id : post.rootId))

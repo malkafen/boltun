@@ -144,6 +144,36 @@ struct AppHarness {
         #expect(app.needsLogin.isEmpty)
     }
 
+    @Test func restoresSelectionWhileWebSocketReconnects() async throws {
+        let harness = AppHarness()
+        let app = harness.model()
+        await app.startAll()
+        defer { app.stopAll() }
+        let second = try #require(app.session(for: harness.second.id))
+        second.connection = .reconnecting
+        await app.select(serverId: harness.second.id)
+        #expect(second.currentChannelId == "c-town")
+    }
+
+    @Test func cancelledViewRestoreDoesNotSupersedeStartup() async throws {
+        let harness = AppHarness(lastTeam: "t2")
+        try harness.store.save(AppState(servers: [harness.first]))
+        let gate = NavigationRaceTests().holdTeam(harness.server)
+        let app = harness.model()
+        defer { app.stopAll() }
+        let startup = Task { await app.startAll() }
+        #expect(await eventually { harness.server.transport.count("GET", "users/me/teams/t2/channels") == 1 })
+        let session = try #require(app.selectedSession)
+        let view = Task { await session.restoreTeam("t2", channelId: nil) }
+        await settle()
+        view.cancel()
+        await gate.open()
+        await startup.value
+        await view.value
+        #expect(session.currentChannelId == "c-beta")
+        #expect(harness.server.transport.count("GET", "users/me/teams/t2/channels") == 1)
+    }
+
     @Test func restoreFallsBackToFirstTeam() async throws {
         let harness = AppHarness(lastTeam: "t9")
         let app = harness.model()
@@ -329,6 +359,46 @@ struct AppHarness {
         #expect(harness.credentials.token(for: harness.first.id) == "pat-1")
         #expect(app.selectedSession?.connection == .connected)
         try await app.login(serverId: UUID(), accessToken: "pat-1")
+    }
+
+    @Test func changingServerDuringLoginDiscardsTheOldResponse() async throws {
+        let harness = AppHarness(tokens: false)
+        let gate = Gate()
+        harness.server.transport.on("POST", "users/login") { _ in
+            await gate.wait()
+            return .object(Fixtures.user("me1", "alice"), headers: ["Token": "stale"])
+        }
+        let app = harness.model()
+        let login = Task { try await app.login(serverId: harness.first.id, loginId: "alice", password: "test") }
+        #expect(await eventually { harness.server.transport.count("POST", "users/login") == 1 })
+        var edited = harness.first
+        edited.url = URL(string: "https://new.example.com")!
+        app.updateServer(edited)
+        await gate.open()
+        await #expect(throws: CancellationError.self) { try await login.value }
+        #expect(harness.credentials.token(for: edited.id) == nil)
+        #expect(app.session(for: edited.id) == nil)
+        #expect(harness.server.transport.count("GET", "users/me") == 0)
+    }
+
+    @Test func lateLogoutDoesNotRemoveANewSession() async throws {
+        let harness = AppHarness()
+        let gate = Gate()
+        harness.server.transport.on("POST", "users/logout") { _ in
+            await gate.wait()
+            return .ok
+        }
+        let app = harness.model()
+        await app.startAll()
+        defer { app.stopAll() }
+        let logout = Task { await app.logout(serverId: harness.first.id) }
+        #expect(await eventually { harness.server.transport.count("POST", "users/logout") == 1 })
+        await #expect(throws: Never.self) { try await app.login(serverId: harness.first.id, accessToken: "fresh") }
+        await gate.open()
+        await logout.value
+        #expect(app.selectedSession?.connection == .connected)
+        #expect(harness.credentials.token(for: harness.first.id) == "fresh")
+        #expect(!app.needsLogin.contains(harness.first.id))
     }
 
     @Test func reloginReplacesSession() async throws {

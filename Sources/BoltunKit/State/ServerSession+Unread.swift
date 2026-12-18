@@ -17,7 +17,8 @@ extension ServerSession {
     }
 
     public func markCurrentChannelViewedIfUnread() async {
-        guard let channelId = currentChannelId, !manuallyUnread.contains(channelId), hasUnreadState(channelId: channelId) else { return }
+        guard let channelId = currentChannelId, timelines[channelId]?.loaded != false,
+              !manuallyUnread.contains(channelId), hasUnreadState(channelId: channelId) else { return }
         await markViewed(channelId: channelId)
     }
 
@@ -34,7 +35,7 @@ extension ServerSession {
 
     func loadUnreadPosts(channelId: String) async {
         var pages = 0
-        while pages < unreadPageLimit, needsOlderPostsForUnread(channelId: channelId) {
+        while currentChannelId == channelId, pages < unreadPageLimit, needsOlderPostsForUnread(channelId: channelId) {
             await loadOlder(channelId: channelId)
             pages += 1
         }

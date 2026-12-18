@@ -80,9 +80,12 @@ public final class AppEnvironment: AutomationHost {
         badge.start()
         let model = self.model
         let notifications = self.notifications
-        let observer = ValueObserver(read: { model.selectedSession?.currentChannelId }) { channelId in
-            guard let channelId else { return }
-            Task { await notifications.channelViewed(channelId) }
+        let observer = ValueObserver<String?>(read: {
+            guard let session = model.selectedSession, let channelId = session.currentChannelId else { return nil }
+            return NotificationPayload.threadID(serverId: session.serverId, channelId: channelId)
+        }) { threadID in
+            guard let threadID else { return }
+            Task { await notifications.center.removeDelivered(threadIdentifier: threadID) }
         }
         observer.start()
         channelObserver = observer

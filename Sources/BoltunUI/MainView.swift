@@ -110,7 +110,13 @@ struct WorkspaceView: View {
         .sheet(isPresented: $workspace.showBrowseChannels) { BrowseChannelsSheet(workspace: workspace) }
         .sheet(isPresented: $workspace.showDirectMessages) { DirectMessageSheet(workspace: workspace) }
         .onChange(of: workspace.previewFile, initial: true) { ImageViewerPresenter.shared.sync(workspace) }
-        .onDisappear { ImageViewerPresenter.shared.close(for: workspace) }
+        .onAppear {
+            if workspace.quickLookOwner == nil { workspace.quickLookOwner = UUID() }
+        }
+        .onDisappear {
+            workspace.closeQuickLook()
+            ImageViewerPresenter.shared.close(for: workspace)
+        }
         .sheet(item: $workspace.notificationPreferences) { target in
             ChannelNotificationsSheet(workspace: workspace, channelId: target.id)
         }
@@ -134,7 +140,7 @@ struct WorkspaceView: View {
             guard session.connection == .connected, session.currentTeamId == nil,
                   let target = SelectionRestore.target(teams: session.orderedTeams, server: server)
             else { return }
-            await session.selectTeam(target.teamId, channelId: target.channelId)
+            await session.restoreTeam(target.teamId, channelId: target.channelId)
         }
         .task { await workspace.consumePendingRoute(router) }
         .onChange(of: router?.lastCommand) { _, event in

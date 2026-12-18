@@ -6,9 +6,10 @@ extension ServerSession {
         let client = realtimeFactory(self.client.webSocketURL, token)
         realtime = client
         realtimeTask = Task { [weak self] in
+            guard !Task.isCancelled else { return }
             await client.start()
             for await event in client.events {
-                guard let self else { return }
+                guard !Task.isCancelled, let self, self.realtime === client else { return }
                 await self.handle(realtime: event)
             }
         }
@@ -20,45 +21,56 @@ extension ServerSession {
     }
 
     func handle(realtime event: RealtimeEvent) async {
+        guard connection == .connected || connection == .reconnecting else { return }
+        let generation = lifecycleGeneration
         switch event {
         case .connected(let needsResync):
-            guard connection != .unauthorized else { return }
             connection = .connected
             if needsResync {
                 await resync()
+                guard generation == lifecycleGeneration else { return }
                 await refreshPresence()
             }
-            Task { await self.refreshVisibleReadStatus(restartPolling: true) }
+            Task {
+                guard generation == lifecycleGeneration else { return }
+                await refreshVisibleReadStatus(restartPolling: true)
+            }
         case .disconnected:
-            guard connection != .unauthorized else { return }
             connection = .reconnecting
-            Task { await self.verifySession() }
+            Task {
+                guard generation == lifecycleGeneration else { return }
+                await verifySession()
+            }
         case .event(let event):
-            guard connection != .unauthorized else { return }
             apply(event)
         }
     }
 
     func verifySession() async {
+        let generation = lifecycleGeneration
         do {
             _ = try await client.me()
         } catch {
+            guard generation == lifecycleGeneration else { return }
             report(error, silently: true)
         }
     }
 
     func resync() async {
+        let generation = lifecycleGeneration
         for id in timelines.keys where id != currentChannelId {
             timelines[id]?.loaded = false
         }
         do {
             try await loadInitial()
         } catch {
+            guard generation == lifecycleGeneration else { return }
             report(error)
             return
         }
         for rootId in threads.keys {
-            await openThread(rootId: rootId)
+            guard generation == lifecycleGeneration else { return }
+            if threads[rootId] != nil { await openThread(rootId: rootId) }
         }
     }
 

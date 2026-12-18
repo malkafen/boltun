@@ -38,6 +38,7 @@ The full table, the method and what is still slower in Boltun (team switches, an
 - Teams in a vertical team sidebar with icons and unread badges (⌃⌘1…9 jumps to a team, ⌃⌘↑/↓ cycles teams); drag teams to reorder them and pin favorites above a divider
 - Sidebar categories (favorites, channels, direct messages), unread and mention counters
 - Real-time messages, edits, deletions, reactions and typing indicators over WebSocket
+- Automatic reconnection to signed-in servers when the Mac wakes up
 - Markdown rendering, emoji, @mentions, code blocks, links, file attachments and image previews
 - Collapsed reply threads (on by default): replies open in the thread pane with participants, reply count and last reply time; turn it off in Settings to show replies inline
 - Thread following: follow or unfollow a thread from its footer, the thread pane or the message menu; threads where you are mentioned, `@all`/`@channel` is used or one of your notification keywords appears are followed automatically, as the server's notification settings decide
@@ -47,7 +48,7 @@ The full table, the method and what is still slower in Boltun (team switches, an
 - Burn-on-read messages: recipients reveal a concealed message and watch its countdown, the sender sees how many recipients read it, and expired messages disappear by themselves
 - Read status in direct and group messages: one checkmark once your message is sent, two blue checkmarks once it has been seen, and two grey checkmarks while only some group members have seen it (hover for who); turn it off in Settings
 - Search, quick channel switcher
-- Native notifications and a dock badge
+- Native notifications grouped by server and channel, and a dock badge
 - Notification control: mute a channel or conversation from the sidebar or channel menu, and per-channel notification preferences (desktop level, thread replies, ignoring `@channel`/`@here`/`@all`); muted teams can be silenced locally from the team sidebar
 - Account notification settings per server in Settings → Notifications: notify about all new messages, only mentions, direct messages and keywords, or nothing; replies to followed threads; and the keywords that trigger notifications (first name, username, `@channel`/`@all`/`@here`, custom words), synced with the server like the Mattermost web app
 - Dark theme
@@ -68,6 +69,8 @@ xattr -dr com.apple.quarantine /Applications/Boltun.app
 Requires macOS 15 or later on Apple Silicon.
 
 ## Build from source
+
+On macOS Sequoia, install the Command Line Tools for Xcode 16.4 (Swift 6.1.2) or use a compatible Xcode installation.
 
 ```bash
 scripts/test.sh          # run the tests

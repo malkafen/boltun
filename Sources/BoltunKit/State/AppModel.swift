@@ -16,6 +16,7 @@ public final class AppModel {
     public private(set) var selectedServerId: UUID?
     public private(set) var needsLogin: Set<UUID> = []
 
+    @ObservationIgnored private var loginAttempts: [UUID: UUID] = [:]
     @ObservationIgnored let store: AppStateStoring
     @ObservationIgnored let credentials: CredentialStore
     @ObservationIgnored let transport: HTTPTransport
@@ -112,12 +113,13 @@ public final class AppModel {
     }
 
     func restoreSelection(serverId: UUID) async {
-        guard let session = sessions[serverId], session.connection == .connected, session.currentTeamId == nil,
+        guard let session = sessions[serverId], session.connection == .connected || session.connection == .reconnecting,
+              session.currentTeamId == nil,
               let server = servers.first(where: { $0.id == serverId })
         else { return }
         let teamId = server.lastTeamId.flatMap { id in session.teams.contains { $0.id == id } ? id : nil } ?? session.orderedTeams.first?.id
         guard let teamId else { return }
-        await session.selectTeam(teamId, channelId: server.lastChannelByTeam[teamId])
+        await session.restoreTeam(teamId, channelId: server.lastChannelByTeam[teamId])
     }
 
     func rememberSelection(serverId: UUID, teamId: String?, channelId: String?) {
@@ -218,6 +220,7 @@ public final class AppModel {
         servers[index].name = server.name
         servers[index].url = server.url
         if urlChanged {
+            loginAttempts[server.id] = nil
             sessions[server.id]?.stop()
             sessions[server.id] = nil
             credentials.removeToken(for: server.id)
@@ -227,6 +230,7 @@ public final class AppModel {
     }
 
     public func removeServer(_ serverId: UUID) async {
+        loginAttempts[serverId] = nil
         if let session = sessions[serverId] {
             session.stop()
             let client = session.client
@@ -251,38 +255,48 @@ public final class AppModel {
     }
 
     public func login(serverId: UUID, loginId: String, password: String, mfaToken: String? = nil) async throws {
-        guard let server = servers.first(where: { $0.id == serverId }) else { return }
-        let client = APIClient(baseURL: server.url, transport: transport)
-        let result = try await client.login(loginId: loginId, password: password, mfaToken: mfaToken)
-        try await activate(serverId: serverId, token: result.token)
+        try await login(serverId: serverId) { client in
+            try await client.login(loginId: loginId, password: password, mfaToken: mfaToken).token
+        }
     }
 
     public func login(serverId: UUID, accessToken: String) async throws {
-        guard let server = servers.first(where: { $0.id == serverId }) else { return }
-        let token = accessToken.trimmingCharacters(in: .whitespacesAndNewlines)
-        _ = try await APIClient(baseURL: server.url, token: token, transport: transport).me()
-        try await activate(serverId: serverId, token: token)
+        try await login(serverId: serverId) { client in
+            var client = client
+            let token = accessToken.trimmingCharacters(in: .whitespacesAndNewlines)
+            client.token = token
+            _ = try await client.me()
+            return token
+        }
     }
 
-    func activate(serverId: UUID, token: String) async throws {
+    private func login(serverId: UUID, authenticate: @MainActor (APIClient) async throws -> String) async throws {
         guard let server = servers.first(where: { $0.id == serverId }) else { return }
+        let attempt = UUID()
+        loginAttempts[serverId] = attempt
+        defer {
+            if loginAttempts[serverId] == attempt { loginAttempts[serverId] = nil }
+        }
+        let token = try await authenticate(APIClient(baseURL: server.url, transport: transport))
+        try Task.checkCancellation()
+        guard loginAttempts[serverId] == attempt else { throw CancellationError() }
         try credentials.setToken(token, for: serverId)
         sessions[serverId]?.stop()
         sessions[serverId] = nil
         needsLogin.remove(serverId)
         let session = makeSession(for: server)
         await session.start()
+        guard loginAttempts[serverId] == attempt, sessions[serverId] === session else { throw CancellationError() }
         if selectedServerId == serverId { await restoreSelection(serverId: serverId) }
     }
 
     public func logout(serverId: UUID) async {
-        if let session = sessions[serverId] {
-            try? await session.client.logout()
-            session.stop()
-        }
-        sessions[serverId] = nil
+        loginAttempts[serverId] = nil
+        let session = sessions.removeValue(forKey: serverId)
+        session?.stop()
         credentials.removeToken(for: serverId)
         needsLogin.insert(serverId)
+        try? await session?.client.logout()
     }
 
     func persist() {

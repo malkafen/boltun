@@ -153,8 +153,8 @@ public final class AppRouter {
 
     public func signOutCurrentServer() async {
         guard let id = model.selectedServerId else { return }
+        if sheet == nil { presentLogin(serverId: id) }
         await model.logout(serverId: id)
-        presentLogin(serverId: id)
     }
 
     public func presentLoginIfNeeded() {
@@ -166,17 +166,16 @@ public final class AppRouter {
         showMainWindow()
         guard model.servers.contains(where: { $0.id == serverId }) else { return }
         if model.selectedServerId != serverId { await model.select(serverId: serverId) }
-        guard let session = await connectedSession(serverId) else { return }
-        if let teamId, !teamId.isEmpty, session.teams.contains(where: { $0.id == teamId }) {
+        guard let session = await connectedSession(serverId), model.selectedSession === session else { return }
+        let channelId = channelId.flatMap { $0.isEmpty ? nil : $0 }
+        if let teamId, !teamId.isEmpty, session.teams.contains(where: { $0.id == teamId }),
+           teamId != session.currentTeamId || channelId == nil {
             await session.selectTeam(teamId, channelId: channelId)
+            guard session.currentTeamId == teamId else { return }
+        } else if let channelId {
+            await session.switchChannel(id: channelId)
         }
-        if let channelId, !channelId.isEmpty {
-            if session.currentChannelId == channelId {
-                await session.markCurrentChannelViewedIfUnread()
-            } else {
-                await session.selectChannel(channelId)
-            }
-        }
+        guard model.selectedSession === session, channelId == nil || session.currentChannelId == channelId else { return }
         if let rootId, !rootId.isEmpty {
             send(.openThread(rootId: rootId))
         }

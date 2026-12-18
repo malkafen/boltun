@@ -77,7 +77,6 @@ public actor RealtimeClient {
     private var connection: WebSocketConnection?
     private var loop: Task<Void, Never>?
     private var watchdog: Task<Void, Never>?
-    private var backoffWaiter: Task<Void, Error>?
     private var seq: Int64 = 1
     private var connectionId = ""
     private var nextServerSeq: Int64 = 0
@@ -86,7 +85,6 @@ public actor RealtimeClient {
     private var established = false
     private var announced = false
     private var stopped = false
-    private var skipBackoff = false
     private var attempt = 0
     private let continuation: AsyncStream<RealtimeEvent>.Continuation
     public nonisolated let events: AsyncStream<RealtimeEvent>
@@ -115,25 +113,34 @@ public actor RealtimeClient {
 
     public func stop() {
         stopped = true
-        loop?.cancel()
-        loop = nil
-        watchdog?.cancel()
-        watchdog = nil
-        backoffWaiter?.cancel()
-        backoffWaiter = nil
-        connection?.close()
-        connection = nil
+        cancelLoop()
         continuation.finish()
     }
 
     public func reconnectNow() {
-        guard !stopped else { return }
-        skipBackoff = true
-        if let backoffWaiter {
-            backoffWaiter.cancel()
-        } else {
-            connection?.close()
-        }
+        guard !stopped, loop != nil else { return }
+        if connection != nil { continuation.yield(.disconnected("Reconnecting")) }
+        cancelLoop()
+        attempt = 0
+        start()
+    }
+
+    private func cancelLoop() {
+        loop?.cancel()
+        loop = nil
+        watchdog?.cancel()
+        watchdog = nil
+        connection?.close()
+        connection = nil
+    }
+
+    private func retry(_ reason: String) {
+        guard connection != nil else { return }
+        cancelLoop()
+        continuation.yield(.disconnected(reason))
+        attempt += 1
+        let delay = backoff(attempt: attempt)
+        loop = Task { await self.run(after: delay) }
     }
 
     public func userTyping(channelId: String, parentId: String = "") async {
@@ -145,7 +152,13 @@ public actor RealtimeClient {
         let message: JSONObject = ["action": .string(action), "seq": .number(Double(seq)), "data": .object(data)]
         seq += 1
         guard let encoded = try? MattermostJSON.encoder.encode(message) else { return }
-        try? await connection.send(String(decoding: encoded, as: UTF8.self))
+        let current = generation
+        do {
+            try await connection.send(String(decoding: encoded, as: UTF8.self))
+        } catch {
+            guard !Task.isCancelled, generation == current else { return }
+            retry(error.localizedDescription)
+        }
     }
 
     func connectionURL() -> URL {
@@ -157,53 +170,29 @@ public actor RealtimeClient {
         return components.url ?? url
     }
 
-    private func run() async {
-        attempt = 0
-        while !Task.isCancelled && !stopped {
-            let connection = connector.connect(url: connectionURL(), token: token)
-            generation += 1
-            self.connection = connection
-            seq = 1
-            established = false
-            announced = false
-            armWatchdog(generation: generation)
-            await sendAction("ping", data: [:])
-            do {
-                while !Task.isCancelled && !stopped {
-                    let text = try await connection.receive()
-                    handle(text)
-                }
-            } catch {
-                connection.close()
-                self.connection = nil
-                watchdog?.cancel()
-                if Task.isCancelled || stopped { break }
-                continuation.yield(.disconnected(error.localizedDescription))
-            }
-            if Task.isCancelled || stopped { break }
-            if skipBackoff {
-                skipBackoff = false
-                attempt = 0
-                continue
-            }
-            attempt += 1
-            guard await waitBeforeReconnect(backoff(attempt: attempt)) else { break }
+    private func run(after delay: Duration? = nil) async {
+        if let delay {
+            do { try await sleeper(delay) } catch { return }
         }
-    }
-
-    private func waitBeforeReconnect(_ delay: Duration) async -> Bool {
-        let sleeper = self.sleeper
-        let waiter = Task { try await sleeper(delay) }
-        backoffWaiter = waiter
-        let result = await waiter.result
-        backoffWaiter = nil
-        if stopped || Task.isCancelled { return false }
-        if skipBackoff {
-            skipBackoff = false
-            return true
+        guard !Task.isCancelled else { return }
+        let connection = connector.connect(url: connectionURL(), token: token)
+        generation += 1
+        self.connection = connection
+        seq = 1
+        established = false
+        announced = false
+        armWatchdog(generation: generation)
+        await sendAction("ping", data: [:])
+        do {
+            while !Task.isCancelled {
+                let text = try await connection.receive()
+                guard !Task.isCancelled else { return }
+                handle(text)
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            retry(error.localizedDescription)
         }
-        if case .failure = result { return false }
-        return true
     }
 
     private func armWatchdog(generation current: Int) {
@@ -219,7 +208,7 @@ public actor RealtimeClient {
 
     private func handshakeExpired(generation current: Int) {
         guard current == generation, !established else { return }
-        connection?.close()
+        retry("Handshake timed out")
     }
 
     func backoff(attempt: Int) -> Duration {
@@ -232,6 +221,7 @@ public actor RealtimeClient {
             handleReply(text)
             return
         }
+        guard event.seq < Int64.max else { return }
         if event.event == WebSocketEventType.hello {
             handleHello(event)
             return
@@ -258,16 +248,16 @@ public actor RealtimeClient {
     private func handleHello(_ event: WebSocketEvent) {
         let newId = event.string("connection_id") ?? ""
         let resumed = !connectionId.isEmpty && newId == connectionId
-        let needsResync = hasConnectedBefore && !resumed
+        let needsResync = resumed ? event.seq > nextServerSeq : hasConnectedBefore || generation > 1
         connectionId = newId
-        nextServerSeq = event.seq + 1
+        nextServerSeq = resumed ? max(nextServerSeq, event.seq + 1) : event.seq + 1
         announce(needsResync: needsResync)
     }
 
     private func handleReply(_ text: String) {
         let reply = text.data(using: .utf8).flatMap { try? MattermostJSON.decoder.decode(JSONObject.self, from: $0) } ?? [:]
-        if reply["status"]?.stringValue == "FAIL" {
-            if reply["error"]?["id"]?.stringValue?.contains("not_authenticated") == true { connection?.close() }
+        guard reply["status"]?.stringValue == "OK" else {
+            if reply["error"]?["id"]?.stringValue?.contains("not_authenticated") == true { retry("Not authenticated") }
             return
         }
         if !announced && !connectionId.isEmpty { announce(needsResync: false) }

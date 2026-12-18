@@ -106,5 +106,11 @@ final class GatedTransport: HTTPTransport, @unchecked Sendable {
         #expect(await eventually { composer.pendingSends == 0 })
         #expect(composer.editingPostId == nil)
         #expect(composer.text == "fresh")
+        workspace.beginEdit(session.posts["p4"]!)
+        #expect(composer.text == "changed")
+        composer.cancelEdit()
+        #expect(composer.text == "fresh")
+        workspace.beginEdit(session.posts["p4"]!)
+        #expect(composer.text == session.posts["p4"]?.message)
     }
 }

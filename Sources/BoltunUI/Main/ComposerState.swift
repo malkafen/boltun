@@ -42,6 +42,7 @@ final class ComposerState {
 
     @ObservationIgnored private var suggestionTask: Task<Void, Never>?
     @ObservationIgnored private var sendChain: Task<Void, Never>?
+    @ObservationIgnored private var failedEdits: [String: (original: String, draft: String)] = [:]
     @ObservationIgnored private var draftBeforeEdit = ""
     @ObservationIgnored var debounce: Duration = .milliseconds(90)
 
@@ -64,9 +65,12 @@ final class ComposerState {
 
     var uploadedFileIds: [String] { uploads.compactMap { $0.fileInfo?.id } }
 
+    var burnOnReadUnavailable: Bool { editingPostId == nil && burnOnRead && !supportsBurnOnRead }
+
     var canSend: Bool {
-        guard !isOverLimit, !isUploading else { return false }
+        guard !isOverLimit, session.channels[target.channelId]?.isArchived != true else { return false }
         if editingPostId != nil { return !trimmedText.isEmpty }
+        guard !isUploading, !burnOnReadUnavailable else { return false }
         return !trimmedText.isEmpty || !uploadedFileIds.isEmpty
     }
 
@@ -165,14 +169,23 @@ final class ComposerState {
         let message = trimmedText
         let operation: @MainActor () async -> Void
         if let postId = editingPostId {
+            let original = session.posts[postId]?.message
             let restore = text
             let draft = draftBeforeEdit
             replaceText(draft)
             editingPostId = nil
             draftBeforeEdit = ""
             operation = { [weak self] in
-                guard let self, !(await self.session.edit(postId: postId, message: message)) else { return }
-                guard self.editingPostId == nil, self.text == draft else { return }
+                guard let self else { return }
+                if await self.session.edit(postId: postId, message: message) {
+                    self.failedEdits[postId] = nil
+                    return
+                }
+                guard self.editingPostId == nil, self.text == draft else {
+                    if self.editingPostId != postId, let original { self.failedEdits[postId] = (original, restore) }
+                    return
+                }
+                self.failedEdits[postId] = nil
                 self.draftBeforeEdit = draft
                 self.editingPostId = postId
                 self.replaceText(restore)
@@ -191,16 +204,24 @@ final class ComposerState {
             burnOnRead = false
             operation = { [weak self] in
                 guard let self else { return }
-                let sent = await self.session.send(
-                    message,
-                    channelId: self.target.channelId,
-                    rootId: self.target.rootId,
-                    fileIds: fileIds,
-                    priority: sentPriority.isDefault ? nil : sentPriority,
-                    burnOnRead: sentBurnOnRead
-                )
-                guard !sent else { return }
-                self.replaceText(self.text.isEmpty ? previousText : self.text + "\n" + previousText)
+                if !sentBurnOnRead || self.session.canSendBurnOnRead(channelId: self.target.channelId) {
+                    let sent = await self.session.send(
+                        message,
+                        channelId: self.target.channelId,
+                        rootId: self.target.rootId,
+                        fileIds: fileIds,
+                        priority: sentPriority.isDefault ? nil : sentPriority,
+                        burnOnRead: sentBurnOnRead
+                    )
+                    if sent { return }
+                }
+                let draft = self.editingPostId == nil ? self.text : self.draftBeforeEdit
+                let restored = [draft, previousText].filter { !$0.isEmpty }.joined(separator: "\n")
+                if self.editingPostId == nil {
+                    self.replaceText(restored)
+                } else {
+                    self.draftBeforeEdit = restored
+                }
                 self.uploads += previousUploads
                 if self.priority.isDefault { self.priority = previousPriority }
                 if !self.burnOnRead { self.burnOnRead = previousBurnOnRead }
@@ -219,8 +240,10 @@ final class ComposerState {
 
     func lastOwnPost() -> Post? {
         let posts = target.isThread ? session.threadPosts(rootId: target.rootId) : session.timelinePosts(channelId: target.channelId)
-        return posts.last { $0.userId == session.myId && !$0.isSystemMessage && !$0.isDeleted && (target.isThread || !$0.isReply) }
-            ?? posts.last { $0.userId == session.myId && !$0.isSystemMessage && !$0.isDeleted }
+        func editable(_ post: Post) -> Bool {
+            post.userId == session.myId && !post.isSystemMessage && !post.isDeleted && !session.isPending(postId: post.id)
+        }
+        return posts.last { editable($0) && (target.isThread || !$0.isReply) } ?? posts.last { editable($0) }
     }
 
     @discardableResult
@@ -231,9 +254,14 @@ final class ComposerState {
     }
 
     func beginEditing(_ post: Post) {
+        guard !session.isPending(postId: post.id), !post.isDeleted else { return }
         if editingPostId == nil { draftBeforeEdit = text }
         editingPostId = post.id
-        replaceText(post.message)
+        if let failed = failedEdits.removeValue(forKey: post.id), failed.original == post.message {
+            replaceText(failed.draft)
+        } else {
+            replaceText(post.message)
+        }
         requestFocus()
     }
 
@@ -365,14 +393,18 @@ final class ComposerState {
         AutocompleteSuggestion(id: "channel:\(channel.id)", kind: .channel, title: channel.displayName.isEmpty ? channel.name : channel.displayName, subtitle: "~\(channel.name)", replacement: "~\(channel.name)")
     }
 
+    var canAttach: Bool { editingPostId == nil && session.channels[target.channelId]?.isArchived != true }
+
     func attach(fileURLs: [URL]) {
-        for url in fileURLs {
+        guard canAttach else { return }
+        for url in fileURLs where url.isFileURL {
             guard let data = try? Data(contentsOf: url) else { continue }
             attach(data: data, filename: url.lastPathComponent)
         }
     }
 
     func attach(data: Data, filename: String, mimeType: String? = nil) {
+        guard canAttach else { return }
         let upload = PendingUpload(filename: filename, size: Int64(data.count), state: .uploading)
         uploads.append(upload)
         let mime = mimeType ?? MimeType.of(filename: filename)

@@ -56,11 +56,6 @@ enum TeamNavigator {
 }
 
 extension ServerSession {
-    func switchTeam(id: String) async {
-        guard id != currentTeamId else { return }
-        await selectTeam(id)
-    }
-
     func switchTeam(number: Int) async {
         guard let id = TeamNavigator.team(number: number, in: orderedTeams.map(\.id)) else { return }
         await switchTeam(id: id)

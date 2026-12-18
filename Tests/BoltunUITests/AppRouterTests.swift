@@ -5,6 +5,27 @@ import Testing
 
 @MainActor
 struct AppRouterTests {
+    private func gatedRouter(_ method: String, _ path: String) async -> (AppRouter, ServerSession, GatedTransport) {
+        let inner = RoutedTransport()
+        for (key, response) in FakeTransport.standardRoutes {
+            let parts = key.split(separator: " ", maxSplits: 1)
+            inner.on(String(parts[0]), String(parts[1]), status: response.status, json: response.body)
+        }
+        let gate = GatedTransport(inner, method: method, path: path)
+        let server = Harness.server()
+        let model = AppModel(
+            store: MemoryAppStateStore(AppState(servers: [server])),
+            credentials: MemoryCredentialStore([server.id: "token"]),
+            transport: gate
+        ) { url, token in
+            RealtimeClient(url: url, token: token, connector: IdleConnector())
+        }
+        let session = model.makeSession(for: server)
+        session.preloadsTeams = false
+        await model.startAll()
+        return (AppRouter(model: model), session, gate)
+    }
+
     @Test func presentsAndDismissesSheets() {
         let server = Harness.server()
         let harness = Harness(servers: [server])
@@ -133,6 +154,23 @@ struct AppRouterTests {
         #expect(router.sheet == nil)
     }
 
+    @Test(arguments: [false, true])
+    func lateLogoutDoesNotReopenDismissedLogin(signBackIn: Bool) async throws {
+        let (router, session, gate) = await gatedRouter("POST", "users/logout")
+        defer { router.model.stopAll() }
+        let logout = Task { await router.signOutCurrentServer() }
+        #expect(await eventually { gate.waitingCount == 1 })
+        router.presentLoginIfNeeded()
+        #expect(router.sheet == .login(session.serverId))
+        if signBackIn {
+            try await router.model.login(serverId: session.serverId, accessToken: "fresh")
+        }
+        router.dismissSheet()
+        gate.releaseOne()
+        await logout.value
+        #expect(router.sheet == nil)
+    }
+
     @Test func routesNotificationTargets() async {
         let first = Harness.server("A", port: 1)
         let second = Harness.server("B", port: 2)
@@ -163,6 +201,45 @@ struct AppRouterTests {
         #expect(session.currentChannelId == "c1")
         #expect(session.unread(channelId: "c1") == .none)
         #expect(harness.transport.requests(matching: "POST channels/members/me/view").count == viewed + 1)
+    }
+
+    @Test(arguments: [false, true])
+    func notificationWaitsForTeamWithoutOverridingLaterSelection(switchChannel: Bool) async {
+        let (router, session, gate) = await gatedRouter("GET", "users/me/teams/t2/channels")
+        defer { router.model.stopAll() }
+        #expect(session.channels["c4"] == nil)
+        gate.inner.on("GET", "users/me/teams/t2/channels/members", json: "[]")
+        let route = Task {
+            await router.route(serverId: session.serverId, teamId: "t2", channelId: "c4", rootId: "r1")
+        }
+        #expect(await eventually { gate.waitingCount == 1 })
+        if switchChannel { await session.switchChannel(id: "c2") }
+        gate.releaseOne()
+        await route.value
+        #expect(session.currentTeamId == (switchChannel ? "t1" : "t2"))
+        #expect(session.currentChannelId == (switchChannel ? "c2" : "c4"))
+        #expect(router.pendingThreadRootId == (switchChannel ? nil : "r1"))
+    }
+
+    @Test(arguments: [false, true])
+    func delayedThreadDoesNotOpenOnAnotherServer(permalink: Bool) async {
+        let (router, session, gate) = await gatedRouter("GET", "channels/c4/posts")
+        defer { router.model.stopAll() }
+        let route = Task {
+            if permalink {
+                _ = await router.open(url: URL(string: "http://chat.example.com:8065/team-two/pl/p9")!)
+            } else {
+                await router.route(serverId: session.serverId, teamId: "t2", channelId: "c4", rootId: "r9")
+            }
+        }
+        #expect(await eventually { gate.waitingCount == 1 })
+        let other = router.model.addServer(name: "Other", url: URL(string: "https://other.example.com")!)
+        await router.model.select(serverId: other.id)
+        gate.releaseOne()
+        await route.value
+        #expect(router.pendingThreadRootId == nil)
+        #expect(router.pendingPostId == nil)
+        #expect(router.lastRouteError == nil)
     }
 
     @Test func routingToSignedOutServerPresentsLogin() async {

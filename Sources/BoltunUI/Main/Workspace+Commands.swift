@@ -47,10 +47,11 @@ extension Workspace {
     func consumePendingRoute(_ router: AppRouter?) async {
         guard let router else { return }
         let postId = router.consumePendingPostId()
+        let sequence = postId.map { _ in beginScroll() }
         if let rootId = router.consumePendingThreadRootId() {
             await openThread(rootId: rootId)
         }
-        if let postId { await highlight(postId: postId) }
+        if let postId { await highlight(postId: postId, sequence: sequence) }
     }
 
     func openQuickSwitcher(query: String = "") {
@@ -73,23 +74,27 @@ extension Workspace {
         }
     }
 
-    func requestScroll(_ target: ScrollRequest.Target, channelId: String? = nil) {
-        guard let channelId = channelId ?? session.currentChannelId else { return }
+    func beginScroll() -> Int {
         scrollSequence += 1
-        scrollRequest = ScrollRequest(channelId: channelId, target: target, sequence: scrollSequence)
+        return scrollSequence
     }
 
-    func highlight(postId: String) async {
-        guard let post = session.posts[postId] else { return }
-        if session.collapsedThreads && post.isReply {
-            if threadRootId != post.rootId { await openThread(rootId: post.rootId) }
-            let root = session.posts[post.rootId] ?? post
-            await reveal(root)
-            requestScroll(.post(root.id), channelId: post.channelId)
-        } else {
-            await reveal(post)
-            requestScroll(.post(postId), channelId: post.channelId)
-        }
+    func requestScroll(_ target: ScrollRequest.Target, channelId: String? = nil) {
+        guard let channelId = channelId ?? session.currentChannelId else { return }
+        scrollRequest = ScrollRequest(channelId: channelId, target: target, sequence: beginScroll())
+    }
+
+    func highlight(postId: String, sequence: Int? = nil) async {
+        guard let post = session.posts[postId], session.currentChannelId == post.channelId else { return }
+        let sequence = sequence ?? beginScroll()
+        guard !Task.isCancelled, sequence == scrollSequence else { return }
+        let inThread = session.collapsedThreads && post.isReply
+        if inThread && threadRootId != post.rootId { await openThread(rootId: post.rootId) }
+        let target = inThread ? session.posts[post.rootId] ?? post : post
+        await reveal(target, sequence: sequence)
+        guard !Task.isCancelled, sequence == scrollSequence, session.currentChannelId == post.channelId,
+              !inThread || threadRootId == post.rootId else { return }
+        scrollRequest = ScrollRequest(channelId: post.channelId, target: .post(target.id), sequence: sequence)
         highlightedPostId = postId
         highlightTask?.cancel()
         let duration = highlightDuration
@@ -100,10 +105,11 @@ extension Workspace {
         }
     }
 
-    func reveal(_ post: Post, maxPages: Int = 20) async {
+    func reveal(_ post: Post, sequence: Int, maxPages: Int = 20) async {
         var pages = 0
         var waits = 0
-        while pages < maxPages, waits < 100, let timeline = session.timelines[post.channelId], timeline.loaded,
+        while !Task.isCancelled, session.currentChannelId == post.channelId, sequence == scrollSequence,
+              pages < maxPages, waits < 100, let timeline = session.timelines[post.channelId], timeline.loaded,
               !timeline.postIds.contains(post.id), timeline.hasMoreOlder {
             if timeline.isLoading {
                 waits += 1

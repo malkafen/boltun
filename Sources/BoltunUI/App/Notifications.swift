@@ -12,12 +12,16 @@ public struct NotificationPayload: Hashable, Sendable {
     public var playSound: Bool
     public var userInfo: [String: String]
 
+    static func threadID(serverId: UUID, channelId: String) -> String {
+        "\(serverId.uuidString):\(channelId)"
+    }
+
     public init(_ notification: MentionNotification, serverName: String?, playSound: Bool) {
         identifier = "\(notification.serverId.uuidString):\(notification.postId)"
         title = notification.title
         subtitle = serverName ?? ""
         body = notification.body
-        threadIdentifier = notification.channelId
+        threadIdentifier = Self.threadID(serverId: notification.serverId, channelId: notification.channelId)
         self.playSound = playSound
         userInfo = NotificationRoute(notification).userInfo
     }
@@ -128,11 +132,11 @@ public final class NotificationCoordinator {
     public func activate(_ route: NotificationRoute) async {
         dock.activate()
         await router.route(serverId: route.serverId, teamId: route.teamId, channelId: route.channelId, rootId: route.rootId)
-        await center.removeDelivered(threadIdentifier: route.channelId)
+        await channelViewed(route.channelId, serverId: route.serverId)
     }
 
-    public func channelViewed(_ channelId: String) async {
-        await center.removeDelivered(threadIdentifier: channelId)
+    public func channelViewed(_ channelId: String, serverId: UUID) async {
+        await center.removeDelivered(threadIdentifier: NotificationPayload.threadID(serverId: serverId, channelId: channelId))
     }
 }
 
