@@ -39,7 +39,11 @@ public struct MainView: View {
             if model.needsLogin.contains(server.id) {
                 LoginPlaceholder(serverName: server.name, serverURL: server.url) { onLogin(server.id) }
             } else if let session = model.session(for: server.id) {
-                WorkspaceView(workspace: registry.workspace(for: session, serverURL: server.url), server: server)
+                let workspace = registry.workspace(for: session, serverURL: server.url)
+                WorkspaceView(workspace: workspace, server: server)
+                    .onChange(of: model.settings.downloadLocation, initial: true) { _, path in
+                        workspace.downloadDirectory = path.map { URL(fileURLWithPath: $0) } ?? DownloadDestination.downloadsDirectory
+                    }
                     .id(ObjectIdentifier(session))
             } else {
                 ConnectingView(serverName: server.name)
@@ -58,6 +62,7 @@ final class WorkspaceRegistry {
         if let existing = workspaces[session.serverId], existing.session === session, existing.serverURL == serverURL {
             return existing
         }
+        workspaces[session.serverId]?.closeQuickLook()
         let workspace = Workspace(session: session, serverURL: serverURL)
         workspaces[session.serverId] = workspace
         return workspace
@@ -67,7 +72,12 @@ final class WorkspaceRegistry {
         workspaces[serverId]
     }
 
+    func closePreviews() {
+        for workspace in workspaces.values { workspace.closeQuickLook() }
+    }
+
     func prune(keeping ids: Set<UUID>) {
+        for (id, workspace) in workspaces where !ids.contains(id) { workspace.closeQuickLook() }
         workspaces = workspaces.filter { ids.contains($0.key) }
     }
 

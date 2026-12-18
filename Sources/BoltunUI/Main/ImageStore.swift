@@ -7,13 +7,14 @@ import UniformTypeIdentifiers
 @MainActor
 final class ImageStore {
     static let shared = ImageStore()
+    private static let publicSession = URLSessionTransport.makeSession()
 
     private let cache = NSCache<NSString, NSImage>()
     private var inflight: [String: Task<DecodedImage?, Never>] = [:]
     private let failures = NSCache<NSString, NSDate>()
     var fetcher: @Sendable (URL, APIClient?) async throws -> Data = { url, client in
         if let client { return try await client.data(at: url) }
-        let (data, response) = try await URLSession.shared.data(from: url)
+        let (data, response) = try await ImageStore.publicSession.data(from: url)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw APIError.invalidResponse }
         return data
     }

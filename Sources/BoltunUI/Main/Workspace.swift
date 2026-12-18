@@ -86,7 +86,8 @@ final class Workspace {
         guard let owner = self?.quickLookOwner else { return }
         QuickLookPanel.shared.preview(url, owner: owner)
     }
-    @ObservationIgnored var previewDirectory: URL = FileManager.default.temporaryDirectory.appending(path: "Boltun Previews")
+    @ObservationIgnored var previewDirectory: URL = FileManager.default.temporaryDirectory
+    @ObservationIgnored var previewFolders = Set<URL>()
     @ObservationIgnored var scrollReport = ScrollReport()
     @ObservationIgnored var scrollSequence = 0
     @ObservationIgnored var handledScrollSequence = 0
@@ -364,16 +365,19 @@ final class Workspace {
     }
 
     @discardableResult
-    func download(_ file: FileInfo) async -> URL? {
+    func download(_ file: FileInfo, reveal: Bool = true) async -> URL? {
         guard !downloading.contains(file.id) else { return nil }
+        let account = session.client.cacheID
+        let directory = downloadDirectory
         downloading.insert(file.id)
         defer { downloading.remove(file.id) }
         do {
             let data = try await session.client.data(at: session.client.fileURL(id: file.id))
-            let destination = DownloadDestination.uniqueURL(in: downloadDirectory, filename: file.name)
-            try FileManager.default.createDirectory(at: downloadDirectory, withIntermediateDirectories: true)
-            try data.write(to: destination, options: .atomic)
-            revealInFinder(destination)
+            guard !Task.isCancelled, account == session.client.cacheID else { return nil }
+            let destination = DownloadDestination.uniqueURL(in: directory, filename: file.name)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: destination, options: .withoutOverwriting)
+            if reveal { revealInFinder(destination) }
             return destination
         } catch {
             localError = "Download failed: \(APIError.wrap(error).localizedDescription)"

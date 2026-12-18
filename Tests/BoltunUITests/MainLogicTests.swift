@@ -366,7 +366,9 @@ import Testing
         #expect(DownloadDestination.uniqueURL(in: dir, filename: "report.pdf", exists: { taken.contains($0.path) }).lastPathComponent == "report (2).pdf")
         #expect(DownloadDestination.uniqueURL(in: dir, filename: "README", exists: { taken.contains($0.path) }).lastPathComponent == "README (1)")
         #expect(DownloadDestination.uniqueURL(in: dir, filename: "a/b:c", exists: { _ in false }).lastPathComponent == "a_b_c")
-        #expect(DownloadDestination.uniqueURL(in: dir, filename: "", exists: { _ in false }).lastPathComponent == "download")
+        for name in ["", ".", "..", "test\0.png"] {
+            #expect(DownloadDestination.uniqueURL(in: dir, filename: name, exists: { _ in false }).lastPathComponent == "download")
+        }
         #expect(DownloadDestination.downloadsDirectory.path.hasSuffix("Downloads"))
     }
 
