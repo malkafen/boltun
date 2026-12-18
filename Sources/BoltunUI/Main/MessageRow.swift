@@ -380,6 +380,9 @@ struct MessageRow: View, Equatable {
     }
 
     @ViewBuilder var menuItems: some View {
+        if workspace.canQuote(post, inThread: inThread) {
+            Button("Quote") { workspace.quote(post, inThread: inThread) }
+        }
         Button("Reply") { Task { await workspace.reply(to: post) } }
         if workspace.session.canMarkUnread(post) {
             Button("Mark as Unread") { Task { await workspace.session.markUnread(postId: post.id) } }
