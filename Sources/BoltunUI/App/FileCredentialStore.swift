@@ -10,7 +10,7 @@ public final class FileCredentialStore: CredentialStore, @unchecked Sendable {
     }
 
     public static func defaultURL() -> URL {
-        FileAppStateStore.defaultURL().deletingLastPathComponent().appending(path: "debug-credentials.json")
+        UserStorage().dataDirectory.appending(path: "debug-credentials.json")
     }
 
     public func token(for serverId: UUID) -> String? {
@@ -41,8 +41,6 @@ public final class FileCredentialStore: CredentialStore, @unchecked Sendable {
     }
 
     private func save(_ tokens: [String: String]) throws {
-        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(tokens).write(to: fileURL, options: [.atomic])
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
+        try UserStorage.write(JSONEncoder().encode(tokens), to: fileURL)
     }
 }

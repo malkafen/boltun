@@ -12,12 +12,6 @@ public struct FileAppStateStore: AppStateStoring {
         self.fileURL = fileURL
     }
 
-    public static func defaultURL(appName: String = "Boltun") -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory()).appending(path: "Library/Application Support")
-        return base.appending(path: appName).appending(path: "state.json")
-    }
-
     public func load() -> AppState {
         guard let data = try? Data(contentsOf: fileURL),
               let state = try? JSONDecoder().decode(AppState.self, from: data)
@@ -26,10 +20,9 @@ public struct FileAppStateStore: AppStateStoring {
     }
 
     public func save(_ state: AppState) throws {
-        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(state).write(to: fileURL, options: .atomic)
+        try UserStorage.write(encoder.encode(state), to: fileURL)
     }
 }
 

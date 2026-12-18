@@ -13,7 +13,7 @@ defaults write io.github.malkafen.boltun BoltunDebugAutomation -bool YES
 Disable it again with `defaults delete io.github.malkafen.boltun BoltunDebugAutomation`.
 
 While the flag is on, session tokens are stored in
-`~/Library/Application Support/Boltun/debug-credentials.json` (mode `0600`) instead of the Keychain. Every local build
+`~/.local/share/boltun/debug-credentials.json` (mode `0600`) instead of the Keychain. Every local build
 gets a new ad-hoc code signature, and the Keychain would otherwise block the app on an access prompt that nobody can
 answer over SSH.
 
