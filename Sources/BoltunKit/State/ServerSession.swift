@@ -64,6 +64,8 @@ public final class ServerSession {
     public internal(set) var customEmojis: [String: CustomEmoji] = [:]
     public internal(set) var lastError: String?
     public internal(set) var pendingPostIds: Set<String> = []
+    public internal(set) var pendingPins: Set<String> = []
+    public internal(set) var pinRevisions: [String: Int] = [:]
     public internal(set) var collapsedThreads = false
     public internal(set) var channelMemberCounts: [String: Int] = [:]
     public internal(set) var revealingPostIds: Set<String> = []
@@ -842,15 +844,6 @@ public final class ServerSession {
                 let reaction = try await client.addReaction(userId: myId, postId: postId, emojiName: emojiName)
                 applyReaction(reaction, added: true)
             }
-        } catch {
-            report(error)
-        }
-    }
-
-    public func setPinned(postId: String, pinned: Bool) async {
-        do {
-            try await client.pinPost(id: postId, pinned: pinned)
-            posts[postId]?.isPinned = pinned
         } catch {
             report(error)
         }
