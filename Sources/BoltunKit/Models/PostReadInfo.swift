@@ -69,6 +69,7 @@ public struct PostAcknowledgement: Codable, Hashable, Sendable {
 }
 
 public enum PostType {
+    public static let ephemeral = "system_ephemeral"
     public static let burnOnRead = "burn_on_read"
 }
 

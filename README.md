@@ -53,6 +53,8 @@ or [benchmark scripts](scripts/bench/run.sh).
 ### Messages and threads
 
 - Press ⇧⌘F to search messages. Use ⌘K to jump to a channel or direct message.
+- Run server slash commands in a channel, direct message or thread. Type `//help` to post `/help` literally.
+  Private responses appear above the composer. Dismiss the latest one to see earlier responses. Commands do not open links automatically.
 - Read and write Markdown, code blocks, tables, emoji and @mentions. Attach files and open images at full resolution.
 - See edits, deletions, reactions, typing indicators and availability in real time. Set your own status from the sidebar.
 - Open replies in a side pane or turn off **Collapsed reply threads** in Settings to read them inline.
