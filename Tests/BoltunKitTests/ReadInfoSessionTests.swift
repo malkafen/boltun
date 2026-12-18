@@ -465,11 +465,24 @@ extension MockServer {
         let session = await started(server)
         #expect(await session.send("secret", channelId: "c-town", burnOnRead: true))
         #expect(try #require(server.transport.last("POST", "posts")).jsonObject["type"] as? String == "burn_on_read")
-        #expect(await session.send("reply", channelId: "c-town", rootId: "root", burnOnRead: true))
-        #expect(try #require(server.transport.last("POST", "posts")).jsonObject["type"] as? String == "")
+        session.stop()
+    }
+
+    @Test func unsupportedBurnOnReadNeverPostsPlainText() async {
+        let server = server()
+        server.acceptPosts()
+        let session = await started(server)
+        let history = session.timelines["c-town"]
+        #expect(await session.send("reply", channelId: "c-town", rootId: "root", burnOnRead: true) == false)
+        session.users["u2"]?.isBot = true
+        #expect(await session.send("bot", channelId: "c-dm", burnOnRead: true) == false)
         session.config = ClientConfig(values: [:])
-        #expect(await session.send("plain", channelId: "c-town", burnOnRead: true))
-        #expect(try #require(server.transport.last("POST", "posts")).jsonObject["type"] as? String == "")
+        #expect(await session.send("disabled", channelId: "c-town", burnOnRead: true) == false)
+        #expect(session.lastError != nil)
+        #expect(session.timelines["c-town"] == history)
+        #expect(server.transport.count("POST", "posts") == 0)
+        #expect(await session.send("plain", channelId: "c-town"))
+        #expect(server.transport.count("POST", "posts") == 1)
         session.stop()
     }
 

@@ -2,6 +2,17 @@ import BoltunKit
 import BoltunMarkup
 import SwiftUI
 
+private struct LoadsMessageImagesKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    var loadsMessageImages: Bool {
+        get { self[LoadsMessageImagesKey.self] }
+        set { self[LoadsMessageImagesKey.self] = newValue }
+    }
+}
+
 struct MessageBody: View {
     let blocks: [MessageBlock]
     let client: APIClient?
@@ -21,6 +32,7 @@ struct BlockView: View {
     let client: APIClient?
     var scale: Double = 1
     @Environment(\.fontScale) private var fontScale
+    @Environment(\.loadsMessageImages) private var loadsMessageImages
 
     var effectiveScale: Double { scale * fontScale }
 
@@ -72,7 +84,7 @@ struct BlockView: View {
         case .thematicBreak:
             Rectangle().fill(Theme.border).frame(height: 1).padding(.vertical, 4)
         case .image(let url, let alt):
-            RemoteImage(url: url, client: client, maxPixel: 900, contentMode: .fit) {
+            RemoteImage(url: loadsMessageImages ? url : nil, client: client, maxPixel: 900, contentMode: .fit) {
                 RoundedRectangle(cornerRadius: 6).fill(Theme.codeBackground).frame(width: 160, height: 100)
                     .overlay(Image(systemName: "photo").foregroundStyle(Theme.textSecondary))
             }

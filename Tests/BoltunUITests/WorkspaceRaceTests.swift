@@ -29,6 +29,47 @@ import Testing
         #expect(gate.inner.requests("GET", path).count == 1)
     }
 
+    @Test(arguments: [false, true])
+    func olderResultsOpenInTheirThread(saved: Bool) async throws {
+        let transport = Fixture.transport()
+        let workspace = Fixture.workspace(transport: transport)
+        let session = workspace.session
+        let post = try #require(session.posts["p1"])
+        session.timelines["town"]?.postIds.removeAll { $0 == post.id }
+        session.timelines["town"]?.hasMoreOlder = false
+        let history = session.timelines["town"]
+        let thread = PostList(order: [post.id], posts: [post.id: post])
+        transport.on("GET", "posts/p1/thread", value: thread)
+        workspace.rightPane = saved ? .savedPosts : .search
+        await workspace.jump(to: post)
+        #expect(workspace.threadRootId == post.id)
+        #expect(workspace.highlightedPostId == post.id)
+        #expect(workspace.scrollRequest == nil)
+        #expect(session.timelines["town"] == history)
+    }
+
+    @Test(arguments: [false, true])
+    func replacingResultsWhileChangingChannelsCancelsJump(newSearch: Bool) async throws {
+        let gate = GatedTransport(Fixture.transport(), method: "GET", path: "channels/town/posts")
+        let workspace = ConversationIsolationTests().gatedWorkspace(gate)
+        workspace.session.currentChannelId = "secret"
+        let post = try #require(workspace.session.posts["p1"])
+        workspace.rightPane = newSearch ? .search : .savedPosts
+        let jump = Task { await workspace.jump(to: post) }
+        #expect(await eventually { gate.waitingCount == 1 })
+        if newSearch {
+            workspace.searchQuery = "latest"
+            await workspace.search()
+        } else {
+            workspace.closeRightPane()
+        }
+        gate.releaseOne()
+        await jump.value
+        #expect(workspace.rightPane == (newSearch ? .search : nil))
+        #expect(workspace.highlightedPostId == nil)
+        #expect(workspace.scrollRequest == nil)
+    }
+
     @Test func manualScrollSupersedesPendingJump() async throws {
         let path = "channels/town/posts"
         let gate = GatedTransport(Fixture.transport(), method: "GET", path: path)

@@ -186,13 +186,17 @@ public extension APIClient {
         try await sendVoid(.delete, "posts/\(id)")
     }
 
+    func setPostReminder(userId: String, postId: String, targetTime: Int64) async throws {
+        try await sendVoid(.post, "users/\(userId)/posts/\(postId)/reminder", json: ["target_time": targetTime])
+    }
+
     func pinPost(id: String, pinned: Bool) async throws {
         try await sendVoid(.post, "posts/\(id)/\(pinned ? "pin" : "unpin")")
     }
 
     @discardableResult
-    func markPostUnread(userId: String, postId: String) async throws -> ChannelMember {
-        try await send(ChannelMember.self, .post, "users/\(userId)/posts/\(postId)/set_unread", json: ["collapsed_threads_supported": false])
+    func markPostUnread(userId: String, postId: String, collapsedThreads: Bool = false) async throws -> ChannelMember {
+        try await send(ChannelMember.self, .post, "users/\(userId)/posts/\(postId)/set_unread", json: ["collapsed_threads_supported": collapsedThreads])
     }
 
     func addReaction(userId: String, postId: String, emojiName: String) async throws -> Reaction {

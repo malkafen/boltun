@@ -92,6 +92,7 @@ struct ComposerTextView: NSViewRepresentable {
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
         let textView = ComposerNSTextView(frame: .zero)
+        textView.isEditable = !state.isPreviewing
         textView.isRichText = false
         textView.importsGraphics = false
         textView.allowsUndo = true
@@ -118,7 +119,7 @@ struct ComposerTextView: NSViewRepresentable {
         scrollView.documentView = textView
         context.coordinator.appliedFocus = state.focusRevision
         DispatchQueue.main.async {
-            textView.window?.makeFirstResponder(textView)
+            if !state.isPreviewing { textView.window?.makeFirstResponder(textView) }
             context.coordinator.updateHeight()
         }
         return scrollView
@@ -127,6 +128,7 @@ struct ComposerTextView: NSViewRepresentable {
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         let coordinator = context.coordinator
         guard let textView = coordinator.textView else { return }
+        if textView.isEditable == state.isPreviewing { textView.isEditable = !state.isPreviewing }
         if Self.applyPreferences(to: textView, fontSize: fontSize * context.environment.fontScale, spellChecking: context.environment.spellChecking) {
             coordinator.updateHeight()
         }
@@ -136,7 +138,11 @@ struct ComposerTextView: NSViewRepresentable {
         }
         if coordinator.appliedFocus != state.focusRevision {
             coordinator.appliedFocus = state.focusRevision
-            DispatchQueue.main.async { textView.window?.makeFirstResponder(textView) }
+            DispatchQueue.main.async {
+                guard !state.isPreviewing else { return }
+                textView.window?.makeFirstResponder(textView)
+                textView.scrollRangeToVisible(textView.selectedRange())
+            }
         }
     }
 
@@ -190,6 +196,10 @@ struct ComposerTextView: NSViewRepresentable {
         }
 
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if state.isPreviewing {
+                if selector == #selector(NSResponder.cancelOperation(_:)) { state.requestFocus() }
+                return true
+            }
             guard let key = ComposerKeyMapper.key(for: selector) else { return false }
             let modifiers = ComposerKeyMapper.modifiers(for: selector, flags: NSApplication.shared.currentEvent?.modifierFlags ?? [])
             let command = ComposerKeyRouter.command(for: key, modifiers: modifiers, context: state.keyContext)

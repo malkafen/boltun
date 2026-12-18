@@ -58,21 +58,27 @@ or [benchmark scripts](scripts/bench/run.sh).
 - Run server slash commands in a channel, direct message or thread. Type `//help` to post `/help` literally.
   Private responses appear above the composer. Dismiss the latest one to see earlier responses. Commands do not open links automatically.
 - Read and write Markdown, code blocks, tables, emoji and @mentions. Attach files and open images at full resolution.
+- Click the eye in a channel or thread to preview Markdown. Remote images stay hidden and sending is disabled. Press Esc or click **Back to writing** to resume.
 - Choose **Pin to Channel** from a message menu. Click the pin in the channel header to see pinned messages, jump to a post or reply, or unpin it for everyone.
 - Choose **Forward…** on a message or reply to send its link with an optional comment. For public posts, pick a joined channel in this team or an existing conversation. Private channels, direct messages and group messages stay in the original conversation. Burn-on-read messages cannot be forwarded.
 - See edits, deletions, reactions, typing indicators and availability in real time. Set your own status from the sidebar.
+- Click **Edited** on your own message or choose **View Edit History** to see the current text and previous versions, newest first. Availability depends on your server and permissions.
 - Open replies in a side pane or turn off **Collapsed reply threads** in Settings to read them inline.
-- Choose **Save for Later** on a message or reply. Open the bookmark next to **Find channel** to browse saved messages across teams on this server, jump to the original or remove a bookmark. Saves sync with Mattermost.
+- Choose **Save for Later** on a message or reply. Open the bookmark next to **Find channel** to browse saved messages across teams on this server, jump to the original or remove a bookmark. Saves sync with Mattermost. Older saved messages and search results beyond the loaded history open in the thread pane.
 - Follow or unfollow a thread from its footer or the message menu. Depending on your notification settings, Boltun follows threads automatically when someone mentions you, uses `@channel` or `@all`, or matches one of your keywords.
 
 ### Notifications and read status
 
+- Choose **Mark as Unread** in a channel message menu to move the unread line back to that post. With collapsed threads, use the root post. Reopen the channel to mark it read.
 - Get native macOS notifications grouped by server and channel, plus an unread badge in the Dock.
 - Mute channels and conversations, or silence a team locally. Choose which thread replies, mentions and keywords trigger notifications.
 - Sync account notification preferences with the Mattermost web app for each server.
+- Choose **Remind Me About This** from a message menu. Pick 30 minutes, 1 hour, 2 hours, tomorrow at 9 AM or a custom time.
+  Boltun uses your Mattermost time zone when available. Mattermost delivers the reminder even if Boltun is closed.
+  Setting another reminder on the same message replaces the previous time.
 - See who has read a direct or group message. One checkmark means sent, two gray checkmarks mean some recipients have seen it, and two blue checkmarks mean everyone has seen it. You can turn this off in Settings.
 - Mark messages as important or urgent. If your server allows it, you can request acknowledgements, see who responded and enable persistent notifications for urgent messages.
-- On servers with burn-on-read enabled, send messages that disappear after a countdown. The countdown starts when the recipient reveals the message.
+- On servers with burn-on-read enabled, send messages that disappear after a countdown. The countdown starts when the recipient reveals the message. If burn on read becomes unavailable, Boltun blocks the send. Use **Restore** in an empty composer to retry a failed disappearing message separately from a new draft.
 
 Boltun uses a dark theme and focuses on text chat. Audio and video calls are not supported.
 
@@ -122,6 +128,10 @@ scripts/test.sh          # run the tests
 scripts/coverage.sh      # tests with a coverage report
 scripts/build-app.sh     # build/Boltun.app
 ```
+
+To install a local build, quit Boltun and run `scripts/build-app.sh --install`. The installer verifies the build,
+stages it in `/Applications` and swaps it into place without terminating running apps. It refuses to replace an
+unrelated folder or a symbolic link.
 
 See [AGENTS.md](AGENTS.md) for the project layout and conventions.
 

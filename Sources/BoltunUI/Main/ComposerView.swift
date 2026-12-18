@@ -28,9 +28,11 @@ struct ComposerView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "pencil")
                     Text("Editing message").fontWeight(.semibold)
-                    Text("· Esc to cancel, Enter to save").foregroundStyle(Theme.textSecondary)
-                    Spacer()
-                    Button("Cancel") { state.cancelEdit() }.buttonStyle(.plain).foregroundStyle(Theme.link)
+                    if !state.isPreviewing {
+                        Text("· Esc to cancel, Enter to save").foregroundStyle(Theme.textSecondary)
+                        Spacer()
+                        Button("Cancel") { state.cancelEdit() }.buttonStyle(.plain).foregroundStyle(Theme.link)
+                    }
                 }
                 .scaledFont(11.5)
                 .foregroundStyle(Theme.warning)
@@ -40,25 +42,30 @@ struct ComposerView: View {
             if state.burnOnReadUnavailable {
                 HStack {
                     Text("Burn on read is no longer available.").foregroundStyle(Theme.warning)
-                    Button("Turn off burn on read") { state.setBurnOnRead(false) }
+                    Button("Turn off burn on read") { state.setBurnOnRead(false) }.disabled(state.isPreviewing)
                 }
                 .scaledFont(11.5)
             }
-            if state.hasReadInfoLabels { ComposerReadInfoLabels(state: state) }
+            if state.hasReadInfoLabels { ComposerReadInfoLabels(state: state).disabled(state.isPreviewing) }
             VStack(alignment: .leading, spacing: 8) {
                 if state.editingPostId == nil && !state.uploads.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             ForEach(state.uploads) { upload in
-                                UploadChip(upload: upload) { state.removeUpload(upload.id) }
+                                UploadChip(upload: upload) { state.removeUpload(upload.id) }.disabled(state.isPreviewing)
                             }
                         }
                     }
                 }
                 ZStack(alignment: .topLeading) {
                     ComposerTextView(state: state)
-                        .frame(height: state.editorHeight)
-                    if state.text.isEmpty {
+                        .frame(height: state.isPreviewing ? 0 : state.editorHeight)
+                        .clipped()
+                        .allowsHitTesting(!state.isPreviewing)
+                        .accessibilityHidden(state.isPreviewing)
+                    if let preview = state.preview {
+                        ComposerPreview(blocks: preview, resume: state.requestFocus)
+                    } else if state.text.isEmpty {
                         Text(placeholder)
                             .scaledFont(13.5)
                             .foregroundStyle(Theme.textSecondary)
@@ -80,6 +87,11 @@ struct ComposerView: View {
                         }
                     if state.supportsPriority { PostPriorityPickerButton(state: state) }
                     if state.supportsBurnOnRead { BurnOnReadToggleButton(state: state) }
+                    IconButton(systemName: "eye", help: "Preview Markdown") {
+                        state.showPreview(context: workspace.markupContext())
+                    }
+                    .accessibilityLabel("Preview Markdown")
+                    .disabled(state.previewText == nil)
                     Spacer()
                     if state.showsLimit {
                         Text("\(state.remaining)")
@@ -100,6 +112,8 @@ struct ComposerView: View {
                     .disabled(!state.canSend)
                     .help(state.isSlashCommand ? "Run command (Enter)" : state.editingPostId == nil ? "Send (Enter)" : "Save (Enter)")
                 }
+                .disabled(state.isPreviewing)
+                .opacity(state.isPreviewing ? 0.5 : 1)
             }
             .padding(.horizontal, 12)
             .padding(.top, 10)
@@ -107,7 +121,7 @@ struct ComposerView: View {
             .background(RoundedRectangle(cornerRadius: 8).fill(Theme.inputBackground))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(state.editingPostId == nil ? Theme.border : Theme.warning.opacity(0.6)))
             .overlay(alignment: .top) {
-                if state.hasSuggestions {
+                if state.hasSuggestions && !state.isPreviewing {
                     Color.clear
                         .frame(height: 0)
                         .overlay(alignment: .bottom) {
