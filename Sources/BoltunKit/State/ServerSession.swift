@@ -132,6 +132,7 @@ public final class ServerSession {
     @ObservationIgnored private var timelineRequests: [String: UUID] = [:]
     @ObservationIgnored var threadRequests: [String: UUID] = [:]
     @ObservationIgnored var teamLoads: [String: Task<Void, Error>] = [:]
+    @ObservationIgnored var removalsDuringCreation: [Int: Set<String>] = [:]
     @ObservationIgnored var lastPendingMillis: Int64 = 0
     @ObservationIgnored var deletedPostIds = Set<String>()
     @ObservationIgnored var manuallyUnread = Set<String>()
@@ -1196,6 +1197,7 @@ public final class ServerSession {
     func removeChannelMembership(_ channelId: String) {
         members[channelId] = nil
         timelines[channelId] = nil
+        for request in removalsDuringCreation.keys { removalsDuringCreation[request]?.insert(channelId) }
         readCounts[channelId] = nil
         for (teamId, list) in categories {
             categories[teamId] = list.map { category in

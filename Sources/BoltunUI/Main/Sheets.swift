@@ -6,6 +6,7 @@ struct BrowseChannelsSheet: View {
     @State private var channels: [Channel] = []
     @State private var loading = true
     @State private var filter = ""
+    @State var creation: ChannelCreationModel?
     @Environment(\.dismiss) private var dismiss
 
     static func filtered(_ channels: [Channel], query: String) -> [Channel] {
@@ -17,10 +18,35 @@ struct BrowseChannelsSheet: View {
 
     var body: some View {
         let session = workspace.session
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(spacing: 0) {
+            if let creation {
+                ChannelCreationView(model: creation, back: { self.creation = nil }, onCreated: { dismiss() })
+            } else {
+                browser
+            }
+        }
+        .padding(18)
+        .frame(width: 520, height: 480)
+        .background(Theme.content)
+        .task(id: session.currentTeamId) {
+            if creation?.team.id != session.currentTeamId { creation = nil }
+            loading = true
+            let result = await session.browsePublicChannels()
+            guard !Task.isCancelled else { return }
+            channels = result
+            loading = false
+        }
+    }
+
+    private var browser: some View {
+        let session = workspace.session
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Browse Channels").scaledFont(17, weight: .bold)
                 Spacer()
+                if let team = session.currentTeam {
+                    Button("New Channel…") { creation = ChannelCreationModel(team: team, session: session) }
+                }
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             SearchField(text: $filter, placeholder: "Search channels") {}
@@ -50,13 +76,6 @@ struct BrowseChannelsSheet: View {
                 .scrollContentBackground(.hidden)
                 .frame(minHeight: 320)
             }
-        }
-        .padding(18)
-        .frame(width: 520, height: 480)
-        .background(Theme.content)
-        .task {
-            channels = await session.browsePublicChannels()
-            loading = false
         }
     }
 }
