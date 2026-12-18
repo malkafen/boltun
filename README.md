@@ -56,6 +56,7 @@ or [benchmark scripts](scripts/bench/run.sh).
 - Read and write Markdown, code blocks, tables, emoji and @mentions. Attach files and open images at full resolution.
 - See edits, deletions, reactions, typing indicators and availability in real time. Set your own status from the sidebar.
 - Open replies in a side pane or turn off **Collapsed reply threads** in Settings to read them inline.
+- Choose **Save for Later** on a message or reply. Open the bookmark next to **Find channel** to browse saved messages across teams on this server, jump to the original or remove a bookmark. Saves sync with Mattermost.
 - Follow or unfollow a thread from its footer or the message menu. Depending on your notification settings, Boltun follows threads automatically when someone mentions you, uses `@channel` or `@all`, or matches one of your keywords.
 
 ### Notifications and read status

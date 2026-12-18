@@ -135,6 +135,13 @@ struct MessageRow: View, Equatable {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if workspace.session.savedPostIds.contains(post.id), workspace.session.canSavePost(post) {
+                Image(systemName: "bookmark.fill")
+                    .scaledFont(12)
+                    .foregroundStyle(Theme.link)
+                    .accessibilityLabel("Saved for Later")
+                    .padding(.top, 4)
+            }
             if model.isContinuation, let readStatus = model.readStatus {
                 ReadStatusIndicator(model: readStatus).padding(.top, 4)
             }
@@ -322,6 +329,9 @@ struct MessageRow: View, Equatable {
                         Task { await workspace.toggleReaction(postId: post.id, emojiName: name) }
                     }
                 }
+            if workspace.session.canSavePost(post) {
+                SavePostButton(session: workspace.session, postId: post.id)
+            }
             if !inThread || !post.isReply {
                 IconButton(systemName: "arrowshape.turn.up.left", help: "Reply") { Task { await workspace.reply(to: post) } }
             }
@@ -348,6 +358,13 @@ struct MessageRow: View, Equatable {
         Button("Reply") { Task { await workspace.reply(to: post) } }
         if model.isMine && !model.isSystem {
             Button("Edit") { workspace.beginEdit(post) }
+        }
+        if workspace.session.canSavePost(post) {
+            let saved = workspace.session.savedPostIds.contains(post.id)
+            Button(saved ? "Remove from Saved" : "Save for Later") {
+                Task { await workspace.session.setSaved(postId: post.id, saved: !saved) }
+            }
+            .disabled(workspace.session.isSavingPost(post.id))
         }
         Button("Copy Text") { workspace.copyText(post) }
         Button("Copy Link") { workspace.copyLink(post) }

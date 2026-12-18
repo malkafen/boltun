@@ -56,7 +56,18 @@ public final class ServerSession {
     public internal(set) var categories: [String: [ChannelCategory]] = [:]
     public internal(set) var users: [String: User] = [:]
     public internal(set) var statuses: [String: UserStatusValue] = [:]
-    public internal(set) var preferences: [Preference] = []
+    public internal(set) var preferences: [Preference] = [] {
+        didSet {
+            let saved = Set(preferences.lazy.filter { $0.category == PreferenceCategory.flaggedPost && $0.value == "true" }.map(\.name))
+            guard saved != savedPostIds else { return }
+            for id in savedPostRequests.keys where saved.contains(id) != savedPostIds.contains(id) {
+                savedPostRequests[id] = nil
+            }
+            savedPostIds = saved
+        }
+    }
+    public private(set) var savedPostIds = Set<String>()
+    var savedPostRequests: [String: UUID] = [:]
     public internal(set) var posts: [String: Post] = [:]
     public internal(set) var timelines: [String: ChannelTimeline] = [:]
     public internal(set) var threads: [String: ThreadState] = [:]
@@ -354,6 +365,7 @@ public final class ServerSession {
 
     func stopRealtime() {
         lifecycleGeneration += 1
+        savedPostRequests.removeAll()
         navigationRevision += 1
         selectingTeam = nil
         restoringSelection?.cancel()
@@ -1178,8 +1190,11 @@ public final class ServerSession {
 
     func applyPreferences(_ list: [Preference]) {
         for preference in list {
-            preferences.removeAll { $0.category == preference.category && $0.name == preference.name }
-            preferences.append(preference)
+            if let index = preferences.firstIndex(where: { $0.category == preference.category && $0.name == preference.name }) {
+                preferences[index] = preference
+            } else {
+                preferences.append(preference)
+            }
         }
     }
 

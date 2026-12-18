@@ -234,6 +234,10 @@ public extension APIClient {
         try await send([Preference].self, .get, "users/me/preferences")
     }
 
+    func deletePreferences(userId: String, _ preferences: [Preference]) async throws {
+        try await sendVoid(.post, "users/\(userId)/preferences/delete", json: preferences)
+    }
+
     func savePreferences(userId: String, _ preferences: [Preference]) async throws {
         try await sendVoid(.put, "users/\(userId)/preferences", json: preferences)
     }

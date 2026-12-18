@@ -129,6 +129,8 @@ from the newest regular post, so `index=0` is the last one.
 `command` names: `focus-search`, `focus-composer`, `quick-switcher`, `toggle-sidebar`, `toggle-pane`, `zoom-in`,
 `zoom-out`, `zoom-reset`, `next-server`, `previous-server`, `server` (with `number`, 1-based), `next-channel`,
 `previous-channel`, `next-unread`, `browse`, `direct-messages`, `close-sheets` and `preview-last-image`.
+`saved-posts` toggles the Saved Messages pane. `save-post` and `unsave-post` set or clear a bookmark on the regular
+post indexed by `number` (0 for the newest post, the default). The detail is the post ID.
 `preview-last-image` opens the first image of the newest post with images in the image viewer, with the post's other
 images available through the arrow keys. `close-sheets` also closes the viewer.
 
