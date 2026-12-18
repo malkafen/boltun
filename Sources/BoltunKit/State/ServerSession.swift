@@ -808,8 +808,12 @@ public final class ServerSession {
     ) async -> Bool {
         let text = Self.normalizedMessage(message)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !fileIds.isEmpty else { return false }
+        guard !burnOnRead || (rootId.isEmpty && canSendBurnOnRead(channelId: channelId)) else {
+            lastError = "Burn on read is unavailable here."
+            return false
+        }
         let sentPriority = effectivePriority(priority, rootId: rootId)
-        let postType = burnOnRead && burnOnReadEnabled && rootId.isEmpty ? PostType.burnOnRead : ""
+        let postType = burnOnRead ? PostType.burnOnRead : ""
         let pending = nextPendingPostId()
         addPending(Post(
             id: pending.id,
