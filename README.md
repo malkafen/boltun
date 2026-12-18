@@ -52,7 +52,7 @@ or [benchmark scripts](scripts/bench/run.sh).
 
 ### Messages and threads
 
-- Search messages and jump to channels or direct messages with the quick switcher.
+- Press ⇧⌘F to search messages. Use ⌘K to jump to a channel or direct message.
 - Read and write Markdown, code blocks, tables, emoji and @mentions. Attach files and open images at full resolution.
 - See edits, deletions, reactions, typing indicators and availability in real time. Set your own status from the sidebar.
 - Open replies in a side pane or turn off **Collapsed reply threads** in Settings to read them inline.
@@ -64,7 +64,7 @@ or [benchmark scripts](scripts/bench/run.sh).
 - Mute channels and conversations, or silence a team locally. Choose which thread replies, mentions and keywords trigger notifications.
 - Sync account notification preferences with the Mattermost web app for each server.
 - See who has read a direct or group message. One checkmark means sent, two gray checkmarks mean some recipients have seen it, and two blue checkmarks mean everyone has seen it. You can turn this off in Settings.
-- On servers that support message priority, mark a message as important or urgent, enable persistent notifications and see who acknowledged it.
+- Mark messages as important or urgent. If your server allows it, you can request acknowledgements, see who responded and enable persistent notifications for urgent messages.
 - On servers with burn-on-read enabled, send messages that disappear after a countdown. The countdown starts when the recipient reveals the message.
 
 Boltun uses a dark theme and focuses on text chat. Audio and video calls are not supported.
