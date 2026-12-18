@@ -92,6 +92,11 @@ Boltun stores servers and preferences in `~/.config/boltun/config.json` and the 
 channels in `~/.local/share/boltun/navigation.json`. Session tokens stay in macOS Keychain. Downloads go to
 Downloads unless you choose another folder in Settings.
 
+Boltun restores unsent text in channels, direct messages and threads after a restart. Drafts are stored locally
+in `~/.local/share/boltun/drafts-<server-id>.json` as plain text readable only by your macOS account. Sending or
+clearing a draft removes it. Signing out, removing a server or changing its URL clears its drafts.
+Edits, slash commands, burn-on-read messages and attachments are excluded. Keep credentials out of message drafts.
+
 On upgrade, if there is no configuration yet, Boltun copies settings and navigation from
 `~/Library/Application Support/Boltun/state.json`. It leaves the original file in place for rollback.
 Debug automation uses a separate [test credential file](docs/automation.md). Sign in again if you used that mode before.

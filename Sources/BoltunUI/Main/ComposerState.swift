@@ -38,17 +38,33 @@ final class ComposerState {
     private(set) var focusRevision = 0
     var editorHeight: CGFloat = 20
     private(set) var priority = PostPriority()
-    private(set) var burnOnRead = false
+    private(set) var burnOnRead = false {
+        didSet { if oldValue != burnOnRead { updateDraft() } }
+    }
 
     @ObservationIgnored private var suggestionTask: Task<Void, Never>?
     @ObservationIgnored private var sendChain: Task<Void, Never>?
     @ObservationIgnored private var failedEdits: [String: (original: String, draft: String)] = [:]
-    @ObservationIgnored private var draftBeforeEdit = ""
+    @ObservationIgnored private var draftBeforeEdit = "" {
+        didSet { if editingPostId != nil { updateDraft() } }
+    }
+    @ObservationIgnored private let account: UUID
+    @ObservationIgnored private var sendRevision = 0
     @ObservationIgnored var debounce: Duration = .milliseconds(90)
 
     init(target: ComposerTarget, session: ServerSession) {
         self.target = target
         self.session = session
+        self.account = session.client.cacheID
+        let restored = session.draft(channelId: target.channelId, rootId: target.rootId)
+        text = restored
+        cursor = restored.utf16.count
+    }
+
+    private func updateDraft() {
+        guard session.client.cacheID == account else { return }
+        let draft = editingPostId == nil ? text : draftBeforeEdit
+        session.updateDraft(burnOnRead ? "" : draft, channelId: target.channelId, rootId: target.rootId)
     }
 
     var maxLength: Int { session.config.maxPostSize }
@@ -110,6 +126,7 @@ final class ComposerState {
     func userEdited(text newText: String, cursor newCursor: Int) {
         let changed = newText != text
         text = newText
+        if changed && editingPostId == nil { updateDraft() }
         cursor = newCursor
         refreshQuery()
         if changed && !newText.isEmpty && editingPostId == nil {
@@ -123,8 +140,9 @@ final class ComposerState {
         refreshQuery()
     }
 
-    func replaceText(_ newText: String, cursor newCursor: Int? = nil) {
+    func replaceText(_ newText: String, cursor newCursor: Int? = nil, saveDraft: Bool = true) {
         text = newText
+        if saveDraft && editingPostId == nil { updateDraft() }
         cursor = newCursor ?? (newText as NSString).length
         textRevision += 1
         refreshQuery()
@@ -198,7 +216,9 @@ final class ComposerState {
             let previousBurnOnRead = burnOnRead
             let sentPriority = supportsPriority ? priority : PostPriority()
             let sentBurnOnRead = supportsBurnOnRead && burnOnRead
-            replaceText("")
+            sendRevision += 1
+            let revision = sendRevision
+            replaceText("", saveDraft: false)
             uploads = []
             priority = PostPriority()
             burnOnRead = false
@@ -213,7 +233,10 @@ final class ComposerState {
                         priority: sentPriority.isDefault ? nil : sentPriority,
                         burnOnRead: sentBurnOnRead
                     )
-                    if sent { return }
+                    if sent {
+                        if revision == self.sendRevision { self.updateDraft() }
+                        return
+                    }
                 }
                 let draft = self.editingPostId == nil ? self.text : self.draftBeforeEdit
                 let restored = [draft, previousText].filter { !$0.isEmpty }.joined(separator: "\n")
