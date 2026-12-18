@@ -119,6 +119,7 @@ final class ChannelMembersModel {
 
     let channelId: String
     private(set) var memberIds: [String] = []
+    private var addedMemberIds = Set<String>()
     private(set) var searchResultIds: [String] = []
     private(set) var searchTerm = ""
     private(set) var isLoading = false
@@ -140,7 +141,12 @@ final class ChannelMembersModel {
     var trimmedTerm: String { searchTerm.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var candidateIds: [String] {
-        trimmedTerm.isEmpty ? memberIds : memberIds + searchResultIds
+        let ids = trimmedTerm.isEmpty ? memberIds : memberIds + searchResultIds
+        return ids + addedMemberIds
+    }
+
+    func memberAdded(_ userId: String) {
+        addedMemberIds.insert(userId)
     }
 
     func canLoadMore(memberCount: Int?) -> Bool {
@@ -168,7 +174,7 @@ final class ChannelMembersModel {
     }
 
     func loadMore() async {
-        guard !isLoading, !reachedEnd, trimmedTerm.isEmpty else { return }
+        guard !isLoading, !reachedEnd, nextPage == 0 || trimmedTerm.isEmpty else { return }
         isLoading = true
         let current = generation
         let page = nextPage
@@ -260,7 +266,12 @@ extension Workspace {
     }
 
     func refreshMemberCount(channelId: String) async {
-        guard let stats = try? await session.client.channelStats(channelId: channelId) else { return }
+        let request = UUID()
+        let account = session.client.cacheID
+        memberCountRequests[channelId] = request
+        defer { if memberCountRequests[channelId] == request { memberCountRequests[channelId] = nil } }
+        guard let stats = try? await session.client.channelStats(channelId: channelId),
+              memberCountRequests[channelId] == request, session.client.cacheID == account else { return }
         if memberCounts[channelId] != stats.memberCount { memberCounts[channelId] = stats.memberCount }
     }
 }
@@ -282,6 +293,7 @@ struct ChannelMembersContent: View {
     let workspace: Workspace
     let channel: Channel
     let model: ChannelMembersModel
+    @State private var invitation: ChannelInvite?
 
     var body: some View {
         let count = workspace.memberCounts[channel.id]
@@ -293,6 +305,12 @@ struct ChannelMembersContent: View {
                     .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.textPrimary)
                 Spacer()
+                if workspace.session.canAddMembers(to: channel) {
+                    Button("Add Member", systemImage: "person.badge.plus") {
+                        invitation = ChannelInvite(workspace: workspace, channel: channel)
+                    }
+                    .controlSize(.small)
+                }
             }
             .padding(.horizontal, 16)
             .frame(height: 44)
@@ -303,6 +321,7 @@ struct ChannelMembersContent: View {
             }
             list(items: items, count: count)
         }
+        .sheet(item: $invitation) { ChannelInviteSheet(invite: $0) }
         .task { await model.start() }
         .onChange(of: count) { old, new in
             guard let old, let new, old != new else { return }
