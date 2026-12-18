@@ -85,6 +85,7 @@ struct MessageRow: View, Equatable {
     @State private var pickerShown = false
     @State private var allReactionsShown = false
     @State private var allReactionsTab = ReactionTab.all
+    @State private var editHistory: EditHistoryTarget?
     @Environment(\.fontScale) private var fontScale
 
     init(model: MessageRowModel, workspace: Workspace, inThread: Bool = false, highlighted: Bool = false, hovering: Bool = false) {
@@ -256,10 +257,19 @@ struct MessageRow: View, Equatable {
                 MessageBody(blocks: model.blocks, client: workspace.session.client)
                     .mentionProfiles(workspace: workspace, anchor: ProfileAnchor(surface: profileSurface, kind: .mention, id: post.id), channelId: post.channelId)
                 if post.isEdited {
-                    Text("Edited")
-                        .scaledFont(10.5)
-                        .foregroundStyle(Theme.textSecondary)
-                        .help("Edited \(TimeFormatting.full(post.editAt.mattermostDate, calendar: workspace.calendar))")
+                    let timestamp = TimeFormatting.full(post.editAt.mattermostDate, calendar: workspace.calendar)
+                    if workspace.session.canViewEditHistory(of: post) {
+                        Button("Edited") { editHistory = EditHistoryTarget(id: post.id, account: workspace.session.client.cacheID) }
+                            .buttonStyle(.plain)
+                            .scaledFont(10.5)
+                            .foregroundStyle(Theme.link)
+                            .help("Edited \(timestamp) · View edit history")
+                            .sheet(item: $editHistory) { target in
+                                EditHistorySheet(workspace: workspace, target: target)
+                            }
+                    } else {
+                        Text("Edited").scaledFont(10.5).foregroundStyle(Theme.textSecondary).help("Edited \(timestamp)")
+                    }
                 }
             }
         }
@@ -358,6 +368,9 @@ struct MessageRow: View, Equatable {
         Button("Reply") { Task { await workspace.reply(to: post) } }
         if model.isMine && !model.isSystem {
             Button("Edit") { workspace.beginEdit(post) }
+            if workspace.session.canViewEditHistory(of: post) {
+                Button("View Edit History") { editHistory = EditHistoryTarget(id: post.id, account: workspace.session.client.cacheID) }
+            }
         }
         if workspace.session.canSavePost(post) {
             let saved = workspace.session.savedPostIds.contains(post.id)
