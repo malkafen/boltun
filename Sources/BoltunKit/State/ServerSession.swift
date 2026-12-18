@@ -115,6 +115,7 @@ public final class ServerSession {
     @ObservationIgnored var requestedStatsChannelIds = Set<String>()
     @ObservationIgnored var requestedStatusIds = Set<String>()
     @ObservationIgnored var refreshedProfileIds = Set<String>()
+    @ObservationIgnored var pendingMemberAdditions: [String: PendingMemberAddition] = [:]
     @ObservationIgnored var requestedMemberships = Set<String>()
     @ObservationIgnored var quietMentionRequests = Set<String>()
     @ObservationIgnored let realtimeFactory: (URL, String) -> RealtimeClient

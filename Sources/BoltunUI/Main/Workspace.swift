@@ -66,6 +66,7 @@ final class Workspace {
     var downloading: Set<String> = []
     var recentEmojis: [String] = []
     var memberCounts: [String: Int] = [:]
+    @ObservationIgnored var memberCountRequests: [String: UUID] = [:]
     var localError: String?
     var quickSwitcherQuery = ""
     var scrollRequest: ScrollRequest?
@@ -392,9 +393,7 @@ final class Workspace {
 
     func loadMemberCount(channelId: String) async {
         guard memberCounts[channelId] == nil, let channel = session.channels[channelId], !channel.type.isDirectOrGroup || channel.type == .group else { return }
-        if let stats = try? await session.client.channelStats(channelId: channelId) {
-            memberCounts[channelId] = stats.memberCount
-        }
+        await refreshMemberCount(channelId: channelId)
     }
 
     func markupContext() -> MarkupContext {

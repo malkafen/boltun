@@ -88,6 +88,7 @@ extension ServerSession {
     }
 
     func removeFromRoster(channelId: String, userId: String) {
+        if pendingMemberAdditions[channelId]?.userId == userId { pendingMemberAdditions[channelId]?.removed = true }
         guard channelRoster[channelId]?[userId] != nil else { return }
         channelRoster[channelId]?[userId] = nil
     }
