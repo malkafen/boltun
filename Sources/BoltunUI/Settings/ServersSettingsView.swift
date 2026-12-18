@@ -78,7 +78,7 @@ public struct ServersSettingsView: View {
                 .accessibilityIdentifier("settings-add-server")
             Button { pendingRemoval = selectedServer } label: { Image(systemName: "minus").frame(width: 16) }
                 .help("Remove Server")
-                .disabled(selectedServer == nil)
+                .disabled(selectedServer.map { model.isReadingCredentials(for: $0.id) } ?? true)
             Spacer()
             if let server = selectedServer {
                 Button("Edit…") { sheet = .edit(server) }
@@ -86,6 +86,7 @@ public struct ServersSettingsView: View {
                     Button("Log In…") { sheet = .login(server.id) }
                 } else {
                     Button("Log Out") { Task { await model.logout(serverId: server.id) } }
+                        .disabled(model.isReadingCredentials(for: server.id))
                 }
             }
         }
@@ -99,9 +100,11 @@ public struct ServersSettingsView: View {
             Button("Log In…") { sheet = .login(server.id) }
         } else {
             Button("Log Out") { Task { await model.logout(serverId: server.id) } }
+                .disabled(model.isReadingCredentials(for: server.id))
         }
         Divider()
         Button("Remove…", role: .destructive) { pendingRemoval = server }
+            .disabled(model.isReadingCredentials(for: server.id))
     }
 
     @ViewBuilder
@@ -121,6 +124,7 @@ public struct ServerStatus: Equatable {
     public enum Kind: Equatable {
         case connected
         case connecting
+        case checkingKeychain
         case signedOut
         case offline
         case error(String)
@@ -138,6 +142,10 @@ public struct ServerStatus: Equatable {
             kind = .signedOut
             return
         }
+        if model.isReadingCredentials(for: serverId) {
+            kind = .checkingKeychain
+            return
+        }
         switch model.session(for: serverId)?.connection {
         case .connected: kind = .connected
         case .connecting, .reconnecting: kind = .connecting
@@ -151,6 +159,7 @@ public struct ServerStatus: Equatable {
         switch kind {
         case .connected: return "Connected"
         case .connecting: return "Connecting…"
+        case .checkingKeychain: return "Checking Keychain…"
         case .signedOut: return "Signed out"
         case .offline: return "Not connected"
         case .error(let message): return message
@@ -160,7 +169,7 @@ public struct ServerStatus: Equatable {
     public var color: Color {
         switch kind {
         case .connected: return Theme.online
-        case .connecting: return Theme.away
+        case .connecting, .checkingKeychain: return Theme.away
         case .signedOut, .offline: return Theme.textSecondary
         case .error: return Theme.dnd
         }

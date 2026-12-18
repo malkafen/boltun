@@ -100,6 +100,10 @@ Boltun stores servers and preferences in `~/.config/boltun/config.json` and the 
 channels in `~/.local/share/boltun/navigation.json`. Session tokens stay in macOS Keychain. Downloads go to
 Downloads unless you choose another folder in Settings.
 
+At startup, Boltun reads each server’s token in the background. If macOS asks for Keychain access,
+you can use other servers while the request is pending. In Settings, **Checking Keychain…** means
+sign-out, removal and address changes for that server are paused. Denying access leaves it signed out.
+
 Boltun restores unsent text in channels, direct messages and threads after a restart. Drafts are stored locally
 in `~/.local/share/boltun/drafts-<server-id>.json` as plain text readable only by your macOS account. Sending or
 clearing a draft removes it. Signing out, removing a server or changing its URL clears its drafts.

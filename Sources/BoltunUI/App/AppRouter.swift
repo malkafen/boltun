@@ -151,8 +151,13 @@ public final class AppRouter {
         model.selectedServerId.map { model.needsLogin.contains($0) } ?? false
     }
 
+    var canSignOutCurrentServer: Bool {
+        guard let id = model.selectedServerId else { return false }
+        return !currentServerNeedsLogin && !model.isReadingCredentials(for: id)
+    }
+
     public func signOutCurrentServer() async {
-        guard let id = model.selectedServerId else { return }
+        guard canSignOutCurrentServer, let id = model.selectedServerId else { return }
         if sheet == nil { presentLogin(serverId: id) }
         await model.logout(serverId: id)
     }

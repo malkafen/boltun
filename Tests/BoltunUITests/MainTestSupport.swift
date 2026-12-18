@@ -4,6 +4,13 @@ import SwiftUI
 @testable import BoltunKit
 @testable import BoltunUI
 
+extension AppModel {
+    @discardableResult
+    func makeSession(for server: ServerConfig) -> ServerSession {
+        makeSession(for: server, token: credentials.token(for: server.id))
+    }
+}
+
 final class RoutedTransport: HTTPTransport, @unchecked Sendable {
     typealias Handler = @Sendable (URLRequest) -> (Int, Data)
 

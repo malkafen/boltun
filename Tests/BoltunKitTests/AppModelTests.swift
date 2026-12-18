@@ -2,6 +2,13 @@ import Foundation
 import Testing
 @testable import BoltunKit
 
+extension AppModel {
+    @discardableResult
+    func makeSession(for server: ServerConfig) -> ServerSession {
+        makeSession(for: server, token: credentials.token(for: server.id))
+    }
+}
+
 @MainActor
 struct AppHarness {
     let server = MockServer()

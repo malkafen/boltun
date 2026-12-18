@@ -38,7 +38,7 @@ public struct MainView: View {
         } else if let server = model.selectedServer {
             if model.needsLogin.contains(server.id) {
                 LoginPlaceholder(serverName: server.name, serverURL: server.url) { onLogin(server.id) }
-            } else if let session = model.session(for: server.id) {
+            } else if let session = model.session(for: server.id), !model.isReadingCredentials(for: server.id) {
                 let workspace = registry.workspace(for: session, serverURL: server.url)
                 WorkspaceView(workspace: workspace, server: server)
                     .onChange(of: model.settings.downloadLocation, initial: true) { _, path in
@@ -46,7 +46,7 @@ public struct MainView: View {
                     }
                     .id(ObjectIdentifier(session))
             } else {
-                ConnectingView(serverName: server.name)
+                ConnectingView(serverName: server.name, checkingKeychain: model.isReadingCredentials(for: server.id))
             }
         } else {
             NoServersView(onAddServer: onAddServer)
@@ -323,11 +323,13 @@ struct NoServersView: View {
 
 struct ConnectingView: View {
     let serverName: String
+    var checkingKeychain = false
 
     var body: some View {
         VStack(spacing: 12) {
             ProgressView()
-            Text("Connecting to \(serverName)…").font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
+            Text(checkingKeychain ? "Checking Keychain for \(serverName)…" : "Connecting to \(serverName)…")
+                .font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.content)
