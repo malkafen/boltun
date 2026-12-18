@@ -44,7 +44,7 @@ public struct URLSessionWebSocketConnector: WebSocketConnector {
     }
 
     public static func makeSession() -> URLSession {
-        let configuration = URLSessionConfiguration.default
+        let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.urlCache = nil

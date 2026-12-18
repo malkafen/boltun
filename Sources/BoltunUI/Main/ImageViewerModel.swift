@@ -128,7 +128,7 @@ final class ImageViewerModel {
     }
 
     func openInDefaultApp() async {
-        guard let url = await workspace.previewCopy(of: file) else { return }
+        guard let url = await workspace.download(file, reveal: false) else { return }
         workspace.openExternal(url)
     }
 

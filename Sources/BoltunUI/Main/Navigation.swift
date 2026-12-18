@@ -132,7 +132,7 @@ enum Permalink {
 enum DownloadDestination {
     static func uniqueURL(in directory: URL, filename: String, exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> URL {
         let safe = filename.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
-        let name = safe.isEmpty ? "download" : safe
+        let name = safe.isEmpty || safe == "." || safe == ".." || safe.contains("\0") ? "download" : safe
         var candidate = directory.appending(path: name)
         let base = (name as NSString).deletingPathExtension
         let ext = (name as NSString).pathExtension

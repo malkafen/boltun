@@ -159,6 +159,24 @@ import Testing
         #expect(await workspace.previewCopy(of: Self.files[0]) == nil)
     }
 
+    @Test func closingPreviewsCleansOnlyThisWorkspace() async throws {
+        let (first, directory) = Self.workspace()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (second, _) = Self.workspace()
+        second.previewDirectory = first.previewDirectory
+        let firstCopy = try #require(await first.previewCopy(of: Self.files[0]))
+        let secondCopy = try #require(await second.previewCopy(of: Self.files[0]))
+        let other = directory.appending(path: "keep.txt")
+        try Data("keep".utf8).write(to: other)
+        first.closeQuickLook()
+        #expect(!FileManager.default.fileExists(atPath: firstCopy.path))
+        #expect(FileManager.default.fileExists(atPath: secondCopy.path))
+        #expect(FileManager.default.fileExists(atPath: other.path))
+        #expect(await first.previewCopy(of: Self.files[0]) == nil)
+        second.closeQuickLook()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: first.previewDirectory.path).isEmpty)
+    }
+
     @Test func thumbnailsUseThumbnailEndpointOrOriginalGif() {
         let client = APIClient(baseURL: Fixture.serverURL, token: "t", transport: RoutedTransport())
         #expect(ChannelFileThumbnail.thumbnailURL(for: Self.files[1], client: client)?.path == "/api/v4/files/f-img/thumbnail")

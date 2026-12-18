@@ -81,6 +81,9 @@ Boltun uses a dark theme and focuses on text chat. Audio and video calls are not
 3. If the check prints `OK` for the archive, unzip it and move `Boltun.app` to `/Applications`.
 4. Open Boltun, enter your Mattermost server URL and sign in.
 
+Boltun keeps HTTP responses in memory and removes temporary Quick Look copies when you switch servers or quit.
+Downloads and images opened in an external app stay in your chosen download folder. Existing files are never overwritten.
+
 The app is ad-hoc signed. If macOS blocks the first launch, follow
 [Apple’s instructions for opening an app from an unidentified developer](https://support.apple.com/guide/mac-help/mh40616/mac).
 

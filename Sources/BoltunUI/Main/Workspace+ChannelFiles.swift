@@ -59,6 +59,8 @@ extension Workspace {
         guard let owner = quickLookOwner else { return }
         quickLookOwner = nil
         QuickLookPanel.shared.close(for: owner)
+        for folder in previewFolders { try? FileManager.default.removeItem(at: folder) }
+        previewFolders.removeAll()
     }
 
     @discardableResult
@@ -76,12 +78,13 @@ extension Workspace {
 
     @discardableResult
     func previewCopy(of file: FileInfo) async -> URL? {
-        guard !file.id.isEmpty, file.id != ".", file.id != "..", !file.id.contains("/") else { return nil }
-        let folder = previewDirectory.appending(path: session.client.cacheID.uuidString).appending(path: file.id)
+        guard let owner = quickLookOwner, !file.id.isEmpty, file.id != ".", file.id != "..",
+              !file.id.contains("/"), !file.id.contains("\0") else { return nil }
+        let root = previewDirectory.appending(path: "boltun-preview-\(owner.uuidString)")
+        let folder = root.appending(path: session.client.cacheID.uuidString).appending(path: file.id)
         let destination = DownloadDestination.uniqueURL(in: folder, filename: file.name) { _ in false }
         if FileManager.default.fileExists(atPath: destination.path) { return destination }
         guard !preparingPreviews.contains(file.id) else { return nil }
-        let owner = quickLookOwner
         let cacheID = session.client.cacheID
         previewRequests[file.id] = (owner, cacheID)
         defer {
@@ -92,11 +95,13 @@ extension Workspace {
         do {
             let data = try await session.client.data(at: session.client.fileURL(id: file.id))
             guard owner == quickLookOwner, cacheID == session.client.cacheID else { return nil }
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Task.checkCancellation()
+            previewFolders.insert(root)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try data.write(to: destination, options: .atomic)
             return destination
         } catch {
-            guard owner == quickLookOwner, cacheID == session.client.cacheID else { return nil }
+            guard !Task.isCancelled, owner == quickLookOwner, cacheID == session.client.cacheID else { return nil }
             localError = "Preview failed: \(APIError.wrap(error).localizedDescription)"
             return nil
         }

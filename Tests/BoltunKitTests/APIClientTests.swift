@@ -156,6 +156,7 @@ import Testing
 
     @Test func urlSessionTransportReportsConnectionFailures() async {
         let session = URLSessionTransport.makeSession()
+        #expect(session.configuration.urlCache?.diskCapacity == 0)
         #expect(session.configuration.httpCookieStorage == nil)
         #expect(!session.configuration.httpShouldSetCookies)
         #expect(session.configuration.timeoutIntervalForRequest == 30)
