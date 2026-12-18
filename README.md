@@ -1,8 +1,12 @@
-# Boltun
+# Boltun · Native Mattermost client for macOS
 
-A fast, native macOS client for [Mattermost](https://mattermost.com), built with Swift, SwiftUI and AppKit.
-It is a lightweight replacement for the Electron-based [Mattermost Desktop](https://github.com/mattermost/desktop):
-no bundled browser, no web view, just the Mattermost REST API and WebSocket.
+**[Download Boltun for Mac](https://github.com/malkafen/boltun/releases/latest)** · [Install](#install) · [Features](#features) · [Benchmarks](#benchmark-boltun-vs-mattermost-desktop) · [Build from source](#build-from-source)
+
+Boltun is a free, open-source [Mattermost](https://mattermost.com) client for **Apple Silicon Macs running macOS 15 or later**.
+Keep several servers open in one window, follow threads beside your channel and get native notifications for mentions and direct messages.
+
+In a [three-server benchmark](docs/benchmark.md), Boltun 0.7.0 used **54 MB of memory at idle** and **95 MB after three minutes of live messages**.
+[Mattermost Desktop](https://github.com/mattermost/desktop) 6.3.1 used 764 MB and 974 MB in the same test.
 
 <img src="docs/screenshots/main.png" alt="Boltun main window: server and team sidebars, channel list with unread badges, and a channel with markdown, reactions, a thread summary and a highlighted mention" width="860">
 
@@ -12,61 +16,73 @@ no bundled browser, no web view, just the Mattermost REST API and WebSocket.
 
 ## Benchmark: Boltun vs Mattermost Desktop
 
-Both apps sign in to the same three servers and go through the same scripted steps: launch, idle, 35 channel, team
-and server switches, scrolling back through 1000 posts, 3 minutes of live traffic on all servers, idle. Measured on
-macOS 27 (Apple M4 Pro VM, 8 GB), medians of three runs. The scripts are in [`scripts/bench`](scripts/bench/run.sh).
-The full table, the method and what is still slower in Boltun (team switches, and going back to a server) are in
-[docs/benchmark.md](docs/benchmark.md).
+Boltun is a lightweight alternative to Mattermost Desktop. Its interface is built in Swift with SwiftUI and AppKit.
+It connects directly to your Mattermost servers over the REST API and WebSocket, without Electron or a web view.
 
-| | Mattermost Desktop 6.3.1 | Boltun |
+We ran Boltun 0.7.0 and Mattermost Desktop 6.3.1 on the same three servers. Each run included 35 switches between
+channels, teams and servers, a scroll through 1,000 posts and three minutes of live traffic. The table shows the
+median of three runs on macOS 27 in an 8 GB virtual machine on an Apple M4 Pro.
+
+| Measurement | Mattermost Desktop 6.3.1 | Boltun 0.7.0 |
 |:--|--:|--:|
 | Launch until the first channel shows its posts | 1.9 s | 0.55 s |
 | Launch until all three servers are connected | 2.1 s | 0.35 s |
 | Switch channel, team or server (median) | 113 ms | 99 ms |
-| Scroll a 1000-post channel back to its start | 4.7 s | 3.0 s |
+| Scroll a 1,000-post channel back to its start | 4.7 s | 3.0 s |
 | Memory, idle after launch | 764 MB (12 processes) | 54 MB (1 process) |
 | Memory after 3 min of live traffic | 974 MB | 95 MB |
 | CPU time for 3 min of live traffic (all cores) | 20.6 s | 2.2 s |
-| CPU when idle | 3.7 % of a core | 0.0 % of a core |
+| CPU during the final two minutes at idle | 3.7 % of a core | 0.0 % of a core |
 | App size on disk | 292 MB | 14 MB |
 
-<img src="docs/benchmark-usage.svg" alt="Memory and CPU time over the whole scenario: Mattermost Desktop stays between 0.75 and 1.5 GB and uses 62 s of CPU, Boltun stays under 0.1 GB and uses 11 s" width="860">
+Mattermost Desktop was faster at switching teams and returning to a previously opened server.
+See the [full results and methodology](docs/benchmark.md), [raw measurements](docs/benchmark)
+or [benchmark scripts](scripts/bench/run.sh).
+
+<img src="docs/benchmark-usage.svg" alt="At the end of the chart, Boltun used 98 MB of memory and 11 seconds of CPU time. Mattermost Desktop used 938 MB and 62 seconds." width="860">
 
 ## Features
 
-- Multiple servers side by side, each with its own session and unread/mention badges
-- Teams in a vertical team sidebar with icons and unread badges (⌃⌘1…9 jumps to a team, ⌃⌘↑/↓ cycles teams); drag teams to reorder them and pin favorites above a divider
-- Sidebar categories (favorites, channels, direct messages), unread and mention counters
-- Real-time messages, edits, deletions, reactions and typing indicators over WebSocket
-- Automatic reconnection to signed-in servers when the Mac wakes up
-- Markdown rendering, emoji, @mentions, code blocks, links, file attachments and image previews
-- Collapsed reply threads (on by default): replies open in the thread pane with participants, reply count and last reply time; turn it off in Settings to show replies inline
-- Thread following: follow or unfollow a thread from its footer, the thread pane or the message menu; threads where you are mentioned, `@all`/`@channel` is used or one of your notification keywords appears are followed automatically, as the server's notification settings decide
-- Presence: online, away and do-not-disturb dots on message avatars, direct messages and search results, and your own status picker in the sidebar header
-- Message priority: send standard, important or urgent messages with an optional acknowledgement request and persistent notifications; priority labels appear next to the author
-- Acknowledgements: acknowledge a message that asked for it, see the count and who acknowledged it and when, updated live
-- Burn-on-read messages: recipients reveal a concealed message and watch its countdown, the sender sees how many recipients read it, and expired messages disappear by themselves
-- Read status in direct and group messages: one checkmark once your message is sent, two blue checkmarks once it has been seen, and two grey checkmarks while only some group members have seen it (hover for who); turn it off in Settings
-- Search, quick channel switcher
-- Native notifications grouped by server and channel, and a dock badge
-- Notification control: mute a channel or conversation from the sidebar or channel menu, and per-channel notification preferences (desktop level, thread replies, ignoring `@channel`/`@here`/`@all`); muted teams can be silenced locally from the team sidebar
-- Account notification settings per server in Settings → Notifications: notify about all new messages, only mentions, direct messages and keywords, or nothing; replies to followed threads; and the keywords that trigger notifications (first name, username, `@channel`/`@all`/`@here`, custom words), synced with the server like the Mattermost web app
-- Dark theme
+### Servers and teams
 
-Priority, acknowledgements and burn-on-read follow the server: their controls stay hidden where the configuration or the
-license does not offer them. Audio and video calls are not supported.
+- Connect to multiple Mattermost servers, including self-hosted instances. Each server has its own session and unread badges.
+- Sign in with a password, multi-factor authentication, a personal access token or single sign-on (SSO), depending on your server settings.
+- Drag teams to reorder them or pin favorites above the divider. Use ⌃⌘1–9 to jump to a team and ⌃⌘↑ or ⌃⌘↓ to cycle through teams.
+- Reconnect automatically when your Mac wakes up.
+
+### Messages and threads
+
+- Search messages and jump to channels or direct messages with the quick switcher.
+- Read and write Markdown, code blocks, tables, emoji and @mentions. Attach files and open images at full resolution.
+- See edits, deletions, reactions, typing indicators and availability in real time. Set your own status from the sidebar.
+- Open replies in a side pane or turn off **Collapsed reply threads** in Settings to read them inline.
+- Follow or unfollow a thread from its footer or the message menu. Depending on your notification settings, Boltun follows threads automatically when someone mentions you, uses `@channel` or `@all`, or matches one of your keywords.
+
+### Notifications and read status
+
+- Get native macOS notifications grouped by server and channel, plus an unread badge in the Dock.
+- Mute channels and conversations, or silence a team locally. Choose which thread replies, mentions and keywords trigger notifications.
+- Sync account notification preferences with the Mattermost web app for each server.
+- See who has read a direct or group message. One checkmark means sent, two gray checkmarks mean some recipients have seen it, and two blue checkmarks mean everyone has seen it. You can turn this off in Settings.
+- On servers that support message priority, mark a message as important or urgent, enable persistent notifications and see who acknowledged it.
+- On servers with burn-on-read enabled, send messages that disappear after a countdown. The countdown starts when the recipient reveals the message.
+
+Boltun uses a dark theme and focuses on text chat. Audio and video calls are not supported.
 
 ## Install
 
-Download the latest `Boltun-*-macos-arm64.zip` from [Releases](https://github.com/malkafen/boltun/releases),
-unzip it and move `Boltun.app` to `/Applications`. The app is ad-hoc signed, so on first launch right-click it and
-choose **Open**, or run:
+1. Download the ZIP and its `.sha256` file from the [latest release](https://github.com/malkafen/boltun/releases/latest).
+2. In Terminal, open the folder containing both files and check the download.
 
-```bash
-xattr -dr com.apple.quarantine /Applications/Boltun.app
-```
+   ```bash
+   shasum -a 256 -c Boltun-*-macos-arm64.zip.sha256
+   ```
 
-Requires macOS 15 or later on Apple Silicon.
+3. If the check prints `OK` for the archive, unzip it and move `Boltun.app` to `/Applications`.
+4. Open Boltun, enter your Mattermost server URL and sign in.
+
+The app is ad-hoc signed. If macOS blocks the first launch, follow
+[Apple’s instructions for opening an app from an unidentified developer](https://support.apple.com/guide/mac-help/mh40616/mac).
 
 ## Build from source
 
