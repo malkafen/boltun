@@ -16,6 +16,7 @@ public final class AppModel {
     public private(set) var selectedServerId: UUID?
     public private(set) var needsLogin: Set<UUID> = []
 
+    private var startups: [UUID: ServerStartup] = [:]
     @ObservationIgnored private var loginAttempts: [UUID: UUID] = [:]
     @ObservationIgnored let store: AppStateStoring
     @ObservationIgnored let credentials: CredentialStore
@@ -65,17 +66,50 @@ public final class AppModel {
         return hasUnread ? "•" : nil
     }
 
+    public func isReadingCredentials(for serverId: UUID) -> Bool {
+        startups[serverId] != nil && sessions[serverId]?.client.token == nil && !needsLogin.contains(serverId)
+    }
+
     public func startAll() async {
         await withTaskGroup(of: Void.self) { group in
-            for server in servers {
-                let session = makeSession(for: server)
-                let serverId = server.id
-                group.addTask {
-                    await session.start()
-                    await self.restoreSelectionIfSelected(serverId: serverId)
-                }
+            for server in servers where startups[server.id] == nil && loginAttempts[server.id] == nil && !needsLogin.contains(server.id) {
+                let startup = ServerStartup()
+                startups[server.id] = startup
+                group.addTask { await self.start(server, startup: startup) }
             }
         }
+    }
+
+    private final class ServerStartup: Sendable {
+        let tokens = AsyncStream<String?>.makeStream()
+    }
+
+    private func start(_ server: ServerConfig, startup: ServerStartup) async {
+        let id = server.id
+        defer { if startups[id] === startup { startups[id] = nil } }
+        guard !Task.isCancelled, startups[id] === startup else { return }
+        let session: ServerSession
+        if let existing = sessions[id], existing.client.token != nil {
+            session = existing
+        } else {
+            let continuation = startup.tokens.continuation
+            DispatchQueue.global(qos: .userInitiated).async { [credentials] in
+                continuation.yield(credentials.token(for: id))
+                continuation.finish()
+            }
+            var iterator = startup.tokens.stream.makeAsyncIterator()
+            guard let token = await iterator.next(), !Task.isCancelled, startups[id] === startup,
+                  let current = servers.first(where: { $0.id == id && $0.url == server.url }) else { return }
+            sessions[id] = nil
+            session = makeSession(for: current, token: token)
+        }
+        await session.start()
+        guard !Task.isCancelled, startups[id] === startup, sessions[id] === session else { return }
+        await restoreSelectionIfSelected(serverId: id)
+    }
+
+    private func cancelStartup(_ serverId: UUID) {
+        startups.removeValue(forKey: serverId)?.tokens.continuation.finish()
     }
 
     func restoreSelectionIfSelected(serverId: UUID) async {
@@ -84,13 +118,18 @@ public final class AppModel {
     }
 
     public func stopAll() {
-        for session in sessions.values { session.stop() }
+        for startup in startups.values { startup.tokens.continuation.finish() }
+        startups.removeAll()
+        loginAttempts.removeAll()
+        for session in sessions.values {
+            session.stop()
+            session.updateToken(nil)
+        }
     }
 
     @discardableResult
-    func makeSession(for server: ServerConfig) -> ServerSession {
+    func makeSession(for server: ServerConfig, token: String?) -> ServerSession {
         if let existing = sessions[server.id] { return existing }
-        let token = credentials.token(for: server.id)
         let session = ServerSession(serverId: server.id, client: APIClient(baseURL: server.url, token: token, transport: transport), realtimeFactory: realtimeFactory)
         if let storage = store as? UserStorage {
             do {
@@ -233,6 +272,7 @@ public final class AppModel {
         servers[index].url = server.url
         if urlChanged {
             discardDrafts(serverId: server.id)
+            cancelStartup(server.id)
             loginAttempts[server.id] = nil
             sessions[server.id]?.stop()
             sessions[server.id] = nil
@@ -250,6 +290,7 @@ public final class AppModel {
 
     public func removeServer(_ serverId: UUID) async {
         discardDrafts(serverId: serverId)
+        cancelStartup(serverId)
         loginAttempts[serverId] = nil
         if let session = sessions[serverId] {
             session.stop()
@@ -292,10 +333,14 @@ public final class AppModel {
 
     private func login(serverId: UUID, authenticate: @MainActor (APIClient) async throws -> String) async throws {
         guard let server = servers.first(where: { $0.id == serverId }) else { return }
+        cancelStartup(serverId)
         let attempt = UUID()
         loginAttempts[serverId] = attempt
         defer {
-            if loginAttempts[serverId] == attempt { loginAttempts[serverId] = nil }
+            if loginAttempts[serverId] == attempt {
+                loginAttempts[serverId] = nil
+                if sessions[serverId] == nil { needsLogin.insert(serverId) }
+            }
         }
         let token = try await authenticate(APIClient(baseURL: server.url, transport: transport))
         try Task.checkCancellation()
@@ -304,7 +349,7 @@ public final class AppModel {
         sessions[serverId]?.stop()
         sessions[serverId] = nil
         needsLogin.remove(serverId)
-        let session = makeSession(for: server)
+        let session = makeSession(for: server, token: token)
         await session.start()
         guard loginAttempts[serverId] == attempt, sessions[serverId] === session else { throw CancellationError() }
         if selectedServerId == serverId { await restoreSelection(serverId: serverId) }
@@ -312,6 +357,7 @@ public final class AppModel {
 
     public func logout(serverId: UUID) async {
         discardDrafts(serverId: serverId)
+        cancelStartup(serverId)
         loginAttempts[serverId] = nil
         let session = sessions.removeValue(forKey: serverId)
         session?.stop()

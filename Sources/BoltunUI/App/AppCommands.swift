@@ -16,7 +16,7 @@ public struct AppCommands: Commands {
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             Divider()
             Button(signOutTitle) { Task { await router.signOutCurrentServer() } }
-                .disabled(model.selectedServer == nil || router.currentServerNeedsLogin)
+                .disabled(!router.canSignOutCurrentServer)
             if router.currentServerNeedsLogin, let id = model.selectedServerId {
                 Button("Log In…") { router.presentLogin(serverId: id) }
             }

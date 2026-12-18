@@ -27,7 +27,8 @@ public final class EditServerViewModel {
     }
 
     public var canSave: Bool {
-        !isSaving && !trimmedName.isEmpty && !urlText.trimmingCharacters(in: .whitespaces).isEmpty
+        guard !urlChanged || !model.isReadingCredentials(for: server.id) else { return false }
+        return !isSaving && !trimmedName.isEmpty && !urlText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     @discardableResult

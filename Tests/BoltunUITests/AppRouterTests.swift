@@ -137,6 +137,45 @@ struct AppRouterTests {
         #expect(router.sheet == .login(server.id))
     }
 
+    @Test func signOutWaitsForKeychainApproval() async {
+        struct PendingCredentials: CredentialStore {
+            let release = DispatchSemaphore(value: 0)
+            func token(for serverId: UUID) -> String? {
+                guard !Thread.isMainThread, release.wait(timeout: .now() + 30) == .success else { return nil }
+                return "token"
+            }
+            func setToken(_ token: String, for serverId: UUID) throws {}
+            func removeToken(for serverId: UUID) {}
+        }
+
+        let server = Harness.server()
+        let credentials = PendingCredentials()
+        let transport = FakeTransport()
+        let model = AppModel(store: MemoryAppStateStore(AppState(servers: [server])), credentials: credentials, transport: transport) {
+            RealtimeClient(url: $0, token: $1, connector: IdleConnector())
+        }
+        let router = AppRouter(model: model)
+        let edit = EditServerViewModel(model: model, server: server)
+        defer { model.stopAll() }
+        let startup = Task { await model.startAll() }
+        #expect(await eventually(timeout: 5.0) { model.isReadingCredentials(for: server.id) })
+        #expect(ServerStatus(model: model, serverId: server.id).label == "Checking Keychain…")
+        #expect(!router.canSignOutCurrentServer)
+        edit.name = "New name"
+        #expect(edit.canSave)
+        edit.urlText = "https://new.example.com"
+        #expect(!edit.canSave)
+        await router.signOutCurrentServer()
+        #expect(router.sheet == nil)
+        #expect(transport.requests(matching: "POST users/logout").isEmpty)
+        credentials.release.signal()
+        await startup.value
+        #expect(router.canSignOutCurrentServer)
+        #expect(edit.canSave)
+        await router.signOutCurrentServer()
+        #expect(transport.requests(matching: "POST users/logout").count == 1)
+    }
+
     @Test func signsOutCurrentServer() async {
         let harness = await Harness.connected()
         let server = harness.model.servers[0]
