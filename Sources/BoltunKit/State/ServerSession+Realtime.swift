@@ -255,8 +255,10 @@ extension ServerSession {
         let channelType = channel?.type ?? ChannelType(rawValue: event.string("channel_type") ?? "") ?? .open
         let viewing = currentChannelId == post.channelId && isAppActive()
         if viewing {
-            if !manuallyUnread.contains(post.channelId) {
-                Task { await self.markViewed(channelId: post.channelId) }
+            Task {
+                guard self.currentChannelId == post.channelId, self.isAppActive(),
+                      !self.manuallyUnread.contains(post.channelId), self.unreadRequests[post.channelId] == nil else { return }
+                await self.markViewed(channelId: post.channelId)
             }
         } else if channel != nil, var member = members[post.channelId], mentioned || channelType.isDirectOrGroup {
             member.mentionCount += 1
@@ -308,6 +310,7 @@ extension ServerSession {
     func handlePostUnread(_ event: WebSocketEvent) {
         let channelId = event.channelId
         guard var member = members[channelId] else { return }
+        if let id = event.string("post_id"), let request = unreadPostsInFlight[id], unreadRequests[channelId] != request { return }
         member.msgCount = event.data["msg_count"]?.intValue ?? member.msgCount
         member.msgCountRoot = event.data["msg_count_root"]?.intValue ?? member.msgCountRoot
         member.mentionCount = event.data["mention_count"]?.intValue ?? member.mentionCount
@@ -315,12 +318,16 @@ extension ServerSession {
         member.urgentMentionCount = event.data["urgent_mention_count"]?.intValue ?? member.urgentMentionCount
         member.lastViewedAt = event.data["last_viewed_at"]?.doubleValue.map { Int64(clamping: $0) } ?? member.lastViewedAt
         members[channelId] = member
+        manuallyUnread.insert(channelId)
+        timelines[channelId]?.lastViewedAtOnOpen = member.lastViewedAt
         resetQuietMentions(channelId: channelId)
     }
 
     func viewedElsewhere(_ channelIds: [String]) {
         var unknown = false
         for channelId in channelIds {
+            unreadRequests[channelId] = nil
+            manuallyUnread.remove(channelId)
             if members[channelId] != nil && channels[channelId] != nil {
                 markLocallyViewed(channelId)
             } else {

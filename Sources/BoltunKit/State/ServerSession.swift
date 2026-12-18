@@ -120,7 +120,9 @@ public final class ServerSession {
     @ObservationIgnored var teamLoads: [String: Task<Void, Error>] = [:]
     @ObservationIgnored var lastPendingMillis: Int64 = 0
     @ObservationIgnored var deletedPostIds = Set<String>()
-    @ObservationIgnored var manuallyUnread = Set<String>()
+    var manuallyUnread = Set<String>()
+    @ObservationIgnored var unreadPostsInFlight: [String: UUID] = [:]
+    @ObservationIgnored var unreadRequests: [String: UUID] = [:]
     @ObservationIgnored var categoryWrites: [String: Int] = [:]
     @ObservationIgnored var staleCategoryTeams = Set<String>()
     @ObservationIgnored var categoryRevisions: [String: Int] = [:]
@@ -361,6 +363,8 @@ public final class ServerSession {
         for load in teamLoads.values { load.cancel() }
         teamLoads.removeAll()
         cancelTimelineLoads()
+        unreadRequests.removeAll()
+        unreadPostsInFlight.removeAll()
         stopPresence()
         stopBurnOnReadExpiry()
         stopReadStatusPolling()
@@ -551,6 +555,7 @@ public final class ServerSession {
         currentTeamId = teamId
         currentChannelId = channelId
         if readStatusPollChannelId != channelId { stopReadStatusPolling() }
+        unreadRequests[channelId] = nil
         manuallyUnread.remove(channelId)
         onSelectionChange?(currentTeamId, channelId)
         var timeline = timelines[channelId] ?? ChannelTimeline()
@@ -560,7 +565,7 @@ public final class ServerSession {
         await loadSelectedChannel(channelId)
         guard generation == lifecycleGeneration, revision == channelSelectionRevision,
               currentChannelId == channelId, timelines[channelId]?.loaded == true,
-              !manuallyUnread.contains(channelId) else { return }
+              unreadRequests[channelId] == nil, !manuallyUnread.contains(channelId) else { return }
         let previousChannel = previousId == channelId ? "" : (previousId ?? "")
         async let viewed: Void = markViewed(channelId: channelId, previous: previousChannel)
         async let readStatus: Void = refreshReadStatus(channelId: channelId, restartPolling: true)
@@ -589,19 +594,36 @@ public final class ServerSession {
 
     public func markViewed(channelId: String, previous: String = "") async {
         guard channels[channelId] != nil else { return }
+        unreadRequests[channelId] = nil
         manuallyUnread.remove(channelId)
         markLocallyViewed(channelId)
         do {
-            try await client.viewChannel(channelId: channelId, previousChannelId: previous)
+            let preservePrevious = manuallyUnread.contains(previous) || unreadRequests[previous] != nil
+            try await client.viewChannel(channelId: channelId, previousChannelId: preservePrevious ? "" : previous)
         } catch {
             report(error, silently: true)
         }
     }
 
+    public func canMarkUnread(_ post: Post) -> Bool {
+        !myId.isEmpty && members[post.channelId] != nil && !post.isDeleted && !post.isSystemMessage
+            && !pendingPostIds.contains(post.id) && !(collapsedThreads && post.isReply)
+    }
+
     public func markUnread(postId: String) async {
-        guard let post = posts[postId], !myId.isEmpty, !pendingPostIds.contains(postId) else { return }
+        guard let post = posts[postId], canMarkUnread(post) else { return }
+        let request = UUID()
+        let account = client.cacheID
+        unreadRequests[post.channelId] = request
+        unreadPostsInFlight[postId] = request
+        defer {
+            if unreadRequests[post.channelId] == request { unreadRequests[post.channelId] = nil }
+            if unreadPostsInFlight[postId] == request { unreadPostsInFlight[postId] = nil }
+        }
         do {
-            let unread = try await client.markPostUnread(userId: myId, postId: postId)
+            let unread = try await client.markPostUnread(userId: myId, postId: postId, collapsedThreads: collapsedThreads)
+            guard unreadRequests[post.channelId] == request, client.cacheID == account,
+                  members[post.channelId] != nil, unread.channelId == post.channelId else { return }
             manuallyUnread.insert(post.channelId)
             if var member = members[post.channelId] {
                 member.msgCount = unread.msgCount
@@ -615,6 +637,7 @@ public final class ServerSession {
             resetQuietMentions(channelId: post.channelId)
             timelines[post.channelId]?.lastViewedAtOnOpen = unread.lastViewedAt
         } catch {
+            guard unreadRequests[post.channelId] == request, client.cacheID == account else { return }
             report(error)
         }
     }

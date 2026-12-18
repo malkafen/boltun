@@ -191,8 +191,8 @@ public extension APIClient {
     }
 
     @discardableResult
-    func markPostUnread(userId: String, postId: String) async throws -> ChannelMember {
-        try await send(ChannelMember.self, .post, "users/\(userId)/posts/\(postId)/set_unread", json: ["collapsed_threads_supported": false])
+    func markPostUnread(userId: String, postId: String, collapsedThreads: Bool = false) async throws -> ChannelMember {
+        try await send(ChannelMember.self, .post, "users/\(userId)/posts/\(postId)/set_unread", json: ["collapsed_threads_supported": collapsedThreads])
     }
 
     func addReaction(userId: String, postId: String, emojiName: String) async throws -> Reaction {
