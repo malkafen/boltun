@@ -1,15 +1,18 @@
+import BoltunKit
 import Foundation
 
 enum AutocompleteKind: String, Equatable, Sendable {
     case user
     case channel
     case emoji
+    case command
 
     var trigger: Character {
         switch self {
         case .user: return "@"
         case .channel: return "~"
         case .emoji: return ":"
+        case .command: return "/"
         }
     }
 
@@ -32,6 +35,35 @@ struct AutocompleteSuggestion: Identifiable, Equatable, Sendable {
     var glyph: String?
     var userId: String?
     var customEmojiId: String?
+}
+
+enum CommandAutocomplete {
+    static func query(in text: String, cursor: Int) -> AutocompleteQuery? {
+        guard cursor == text.utf16.count else { return nil }
+        let token = text.drop(while: \.isWhitespace)
+        guard token.first == "/" else { return nil }
+        let prefix = String(token.dropFirst())
+        guard prefix.isEmpty || validTrigger(prefix) else { return nil }
+        return AutocompleteQuery(kind: .command, prefix: prefix, location: cursor - token.utf16.count, length: token.utf16.count)
+    }
+
+    static func validTrigger(_ name: String) -> Bool {
+        guard (1...128).contains(name.utf8.count), !name.hasPrefix("/") else { return false }
+        return name.unicodeScalars.allSatisfy {
+            $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "_./-".unicodeScalars.contains($0))
+        }
+    }
+
+    static func suggestions(_ commands: [CommandCompletion]) -> [AutocompleteSuggestion] {
+        var seen = Set<String>()
+        return commands.compactMap { command -> AutocompleteSuggestion? in
+            let name = command.trigger
+            guard validTrigger(name), seen.insert(name.lowercased()).inserted else { return nil }
+            let detail = [command.hint, command.description].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "  ")
+            return AutocompleteSuggestion(id: "command:" + name, kind: .command, title: "/" + name,
+                                          subtitle: detail, replacement: "/" + name)
+        }.sorted { $0.title.lowercased() < $1.title.lowercased() }
+    }
 }
 
 enum AutocompleteParser {
@@ -94,6 +126,9 @@ struct ComposerKeyContext: Equatable, Sendable {
     var hasSuggestions: Bool
     var isEditing: Bool
     var cursorOnFirstLine = true
+    var isLoadingCommands = false
+
+    var canComplete: Bool { hasSuggestions || isLoadingCommands }
 }
 
 enum ComposerCommand: Equatable, Sendable {
@@ -112,11 +147,11 @@ enum ComposerKeyRouter {
     static func command(for key: ComposerKey, modifiers: ComposerKeyModifiers, context: ComposerKeyContext) -> ComposerCommand {
         switch key {
         case .enter:
-            if context.hasSuggestions && modifiers.isEmpty { return .acceptSuggestion }
+            if context.canComplete && modifiers.isEmpty { return .acceptSuggestion }
             if modifiers.contains(.shift) || modifiers.contains(.option) || modifiers.contains(.control) { return .insertNewline }
             return .send
         case .tab:
-            return context.hasSuggestions ? .acceptSuggestion : .passThrough
+            return context.canComplete ? .acceptSuggestion : .passThrough
         case .up:
             if context.hasSuggestions { return .selectPreviousSuggestion }
             if context.isEmpty && !context.isEditing && modifiers.isEmpty { return .editLastPost }
@@ -124,7 +159,7 @@ enum ComposerKeyRouter {
         case .down:
             return context.hasSuggestions ? .selectNextSuggestion : .passThrough
         case .escape:
-            if context.hasSuggestions { return .dismissSuggestions }
+            if context.canComplete { return .dismissSuggestions }
             if context.isEditing { return .cancelEdit }
             return .passThrough
         }
