@@ -138,6 +138,22 @@ struct LiveServerTests {
     }
 
     @Test(arguments: Live.servers)
+    func serverCommandPostsOnlyTheRenderedText(base: String) async throws {
+        let (client, user) = try await Live.login(base)
+        let team = try await Live.team(client)
+        let channel = try await Live.liveChannel(client, team: team)
+        let marker = Live.marker()
+        _ = try await client.executeCommand("/shrug \(marker)", channelId: channel.id, teamId: team.id, rootId: "")
+        let posts = try await client.posts(channelId: channel.id, page: .latest(perPage: 10))
+        let matches = posts.orderedPosts.filter { $0.userId == user.id && $0.message.contains(marker) }
+        #expect(matches.count == 1)
+        let reply = try #require(matches.first)
+        #expect(reply.message.hasPrefix(marker + " "))
+        #expect(reply.message.contains("ツ"))
+        try await client.deletePost(id: reply.id)
+    }
+
+    @Test(arguments: Live.servers)
     func postsLifecycle(base: String) async throws {
         let (client, user) = try await Live.login(base)
         let team = try await Live.team(client)

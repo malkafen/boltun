@@ -50,6 +50,7 @@ extension ServerSession {
         guard event.broadcast.userId.isEmpty || event.broadcast.userId == myId,
               let post = event.embedded(Post.self, "post"), !post.id.isEmpty,
               members[post.channelId] != nil else { return }
+        if post.props["type"]?.stringValue == "reminder", post.props["target_time"] != nil { return }
         storeEphemeral(post)
     }
 

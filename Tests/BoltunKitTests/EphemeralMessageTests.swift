@@ -31,6 +31,16 @@ import Testing
         #expect(session.posts["reply"] == nil)
     }
 
+    @Test func reminderConfirmationsDoNotCoverCommandResponses() async {
+        let session = await MockServer().startedSession()
+        defer { session.stop() }
+        session.apply(event("ephemeral_message"))
+        var post = Fixtures.post("reminder", channel: "c-town", user: "me1", message: "ack", createAt: 20, type: "system_ephemeral")
+        post["props"] = ["type": "reminder", "target_time": 200] as [String: Any]
+        session.apply(Fixtures.wsEvent("ephemeral_message", data: ["post": Fixtures.json(post)], channel: "c-town", user: "me1"))
+        #expect(session.ephemeralPosts.map(\.id) == ["reply"])
+    }
+
     @Test func activeSocketSuppliesTheOnlyCopyOfTheCommandResponse() async throws {
         let server = MockServer()
         server.transport.on("POST", "commands/execute", object: ["response_type": "ephemeral", "text": "private"])
