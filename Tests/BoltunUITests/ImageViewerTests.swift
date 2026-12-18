@@ -644,6 +644,7 @@ enum ViewerFixture {
         let failing = ViewerFixture.file(preview: false)
         let broken = ViewerFixture.model(ViewerFixture.workspace([:], failing: [failing.id]).0, failing)
         broken.start()
+        #expect(await eventually { broken.failure != nil })
         await MainSnapshot.render(ImageViewerView(model: broken), size: CGSize(width: 600, height: 400), name: "image-viewer-failed", settle: .milliseconds(400))
         #expect(broken.failure != nil)
     }
