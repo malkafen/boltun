@@ -263,6 +263,10 @@ public final class DebugAutomation {
             await host?.deliverTestNotification(title: title, body: body)
             return ""
         case .quit:
+            router.dismissSheet()
+            if let window = host?.mainWindow, let sheet = window.attachedSheet {
+                window.endSheet(sheet, returnCode: .cancel)
+            }
             host?.terminate()
             return ""
         case .notificationClick(let index, let team, let channel, let root):
