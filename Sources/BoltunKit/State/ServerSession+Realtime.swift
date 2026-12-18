@@ -310,7 +310,10 @@ extension ServerSession {
     func handlePostUnread(_ event: WebSocketEvent) {
         let channelId = event.channelId
         guard var member = members[channelId] else { return }
-        if let id = event.string("post_id"), let request = unreadPostsInFlight[id], unreadRequests[channelId] != request { return }
+        if let id = event.string("post_id"), let request = unreadPostsInFlight[id] {
+            guard unreadRequests[channelId] == request else { return }
+        }
+        unreadRequests[channelId] = nil
         member.msgCount = event.data["msg_count"]?.intValue ?? member.msgCount
         member.msgCountRoot = event.data["msg_count_root"]?.intValue ?? member.msgCountRoot
         member.mentionCount = event.data["mention_count"]?.intValue ?? member.mentionCount
@@ -326,7 +329,7 @@ extension ServerSession {
     func viewedElsewhere(_ channelIds: [String]) {
         var unknown = false
         for channelId in channelIds {
-            unreadRequests[channelId] = nil
+            if let request = unreadRequests[channelId] { viewedDuringUnread.insert(request) }
             manuallyUnread.remove(channelId)
             if members[channelId] != nil && channels[channelId] != nil {
                 markLocallyViewed(channelId)

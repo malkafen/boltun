@@ -287,6 +287,17 @@ struct LiveServerTests {
         await session.selectChannel(direct.id)
         #expect(await eventually(timeout: .seconds(15)) { !session.unread(channelId: direct.id).unread })
 
+        await session.markUnread(postId: incoming.id)
+        #expect(session.isManuallyUnread(channelId: direct.id))
+        await session.selectChannel(channel.id)
+        let unread = try await client.channelMember(channelId: direct.id)
+        #expect(unread.lastViewedAt < incoming.createAt)
+        #expect(session.isManuallyUnread(channelId: direct.id))
+        await session.selectChannel(direct.id)
+        #expect(!session.isManuallyUnread(channelId: direct.id))
+        let viewed = try await client.channelMember(channelId: direct.id)
+        #expect(viewed.lastViewedAt >= incoming.createAt)
+
         await session.selectChannel(channel.id)
         await session.delete(postId: sent.id)
         #expect(session.posts[sent.id] == nil)

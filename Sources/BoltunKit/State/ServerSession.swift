@@ -122,6 +122,7 @@ public final class ServerSession {
     @ObservationIgnored var deletedPostIds = Set<String>()
     var manuallyUnread = Set<String>()
     @ObservationIgnored var unreadPostsInFlight: [String: UUID] = [:]
+    @ObservationIgnored var viewedDuringUnread = Set<UUID>()
     @ObservationIgnored var unreadRequests: [String: UUID] = [:]
     @ObservationIgnored var categoryWrites: [String: Int] = [:]
     @ObservationIgnored var staleCategoryTeams = Set<String>()
@@ -363,6 +364,7 @@ public final class ServerSession {
         for load in teamLoads.values { load.cancel() }
         teamLoads.removeAll()
         cancelTimelineLoads()
+        viewedDuringUnread.removeAll()
         unreadRequests.removeAll()
         unreadPostsInFlight.removeAll()
         stopPresence()
@@ -617,6 +619,7 @@ public final class ServerSession {
         unreadRequests[post.channelId] = request
         unreadPostsInFlight[postId] = request
         defer {
+            viewedDuringUnread.remove(request)
             if unreadRequests[post.channelId] == request { unreadRequests[post.channelId] = nil }
             if unreadPostsInFlight[postId] == request { unreadPostsInFlight[postId] = nil }
         }
@@ -624,6 +627,12 @@ public final class ServerSession {
             let unread = try await client.markPostUnread(userId: myId, postId: postId, collapsedThreads: collapsedThreads)
             guard unreadRequests[post.channelId] == request, client.cacheID == account,
                   members[post.channelId] != nil, unread.channelId == post.channelId else { return }
+            if viewedDuringUnread.remove(request) != nil {
+                let current = try await client.channelMember(channelId: post.channelId)
+                guard unreadRequests[post.channelId] == request, client.cacheID == account,
+                      !viewedDuringUnread.contains(request), current.channelId == post.channelId, current.userId == myId,
+                      members[post.channelId] != nil, current.lastViewedAt <= unread.lastViewedAt else { return }
+            }
             manuallyUnread.insert(post.channelId)
             if var member = members[post.channelId] {
                 member.msgCount = unread.msgCount
