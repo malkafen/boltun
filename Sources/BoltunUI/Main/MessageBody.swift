@@ -1,3 +1,4 @@
+import AppKit
 import BoltunKit
 import BoltunMarkup
 import SwiftUI
@@ -114,23 +115,37 @@ struct CodeBlockView: View {
     let code: String
     var scale: Double = 1
 
+    func copyCode(to pasteboard: NSPasteboard) {
+        pasteboard.clearContents()
+        pasteboard.setString(code, forType: .string)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let language, !language.isEmpty {
-                Text(language)
-                    .scaledFont(10.5, weight: .semibold)
-                    .foregroundStyle(Theme.textSecondary)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 6)
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                if let language, !language.isEmpty {
+                    Text(language)
+                        .scaledFont(10.5, weight: .semibold)
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
+                        .padding(.top, 6)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Text(code)
+                        .font(Theme.codeFont(scale: scale))
+                        .foregroundStyle(Theme.textPrimary)
+                        .textSelection(.enabled)
+                        .fixedSize()
+                        .padding(10)
+                }
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                Text(code)
-                    .font(Theme.codeFont(scale: scale))
-                    .foregroundStyle(Theme.textPrimary)
-                    .textSelection(.enabled)
-                    .fixedSize()
-                    .padding(10)
+            IconButton(systemName: "doc.on.doc", help: "Copy code", size: 12) {
+                copyCode(to: .general)
             }
+            .accessibilityLabel("Copy code")
+            .padding(.top, 10)
+            .padding(3)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 6).fill(Theme.codeBackground))
