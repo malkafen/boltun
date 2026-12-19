@@ -266,25 +266,23 @@ enum UnreadScrollTarget: Equatable, Sendable {
     static let toastClearance: Double = 50
     static let newMessagesId = TimelineItem.newMessages.id
 
-    static func initial(items: [TimelineItem], startFromNewest: Bool) -> UnreadScrollTarget {
+    static func initial<Row>(items: [TimelineElement<Row>], startFromNewest: Bool) -> UnreadScrollTarget {
         guard !startFromNewest, let index = newMessagesIndex(items) else { return .bottom }
         if index > 0, case .date = items[index - 1] { return .top(items[index - 1].id) }
         return .top(items[index].id)
     }
 
-    static func newMessages(items: [TimelineItem]) -> UnreadScrollTarget? {
+    static func newMessages<Row>(items: [TimelineElement<Row>]) -> UnreadScrollTarget? {
         newMessagesIndex(items).map { .top(items[$0].id) }
     }
 
-    static func trackedIds(items: [TimelineItem]) -> Set<String> {
-        guard newMessagesIndex(items) != nil else { return [] }
-        return Set([initial(items: items, startFromNewest: false), newMessages(items: items)].compactMap { target in
-            if case .top(let id)? = target { return id }
-            return nil
-        })
+    static func trackedIds<Row>(items: [TimelineElement<Row>]) -> Set<String> {
+        guard let index = newMessagesIndex(items) else { return [] }
+        if index > 0, case .date = items[index - 1] { return [items[index - 1].id, newMessagesId] }
+        return [newMessagesId]
     }
 
-    static func newMessagesIndex(_ items: [TimelineItem]) -> Int? {
+    static func newMessagesIndex<Row>(_ items: [TimelineElement<Row>]) -> Int? {
         items.firstIndex { if case .newMessages = $0 { return true } else { return false } }
     }
 

@@ -6,6 +6,10 @@ This changelog lists user-visible changes in Boltun. It follows
 
 ## [Unreleased]
 
+### Changed
+
+- Format messages as they come into view in channels and threads. Manual scrolling now cancels pending jumps, and the history loading indicator no longer shifts the conversation.
+
 ## [0.10.1] - 2026-12-19
 
 ### Security

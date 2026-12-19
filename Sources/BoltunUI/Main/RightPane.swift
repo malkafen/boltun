@@ -62,7 +62,8 @@ struct ThreadPane: View {
 
     var body: some View {
         let session = workspace.session
-        let items = workspace.threadItems(rootId: rootId)
+        let layout = workspace.threadLayout(rootId: rootId)
+        let items = layout.entries
         let root = session.posts[rootId]
         let channelName = root.flatMap { session.channels[$0.channelId] }.map { session.displayName(channel: $0) } ?? ""
         VStack(spacing: 0) {
@@ -84,7 +85,7 @@ struct ThreadPane: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(items) { item in
-                                TimelineItemView(item: item, workspace: workspace, inThread: true, highlightedPostId: workspace.highlightedPostId)
+                                TimelineItemView(item: layout.item(for: item), workspace: workspace, inThread: true, highlightedPostId: workspace.highlightedPostId)
                             }
                         }
                         .padding(.vertical, 8)
@@ -108,7 +109,7 @@ struct ThreadPane: View {
 }
 
 enum ThreadScrollTarget {
-    static func target(highlighted: String?, items: [TimelineItem]) -> String? {
+    static func target<Row>(highlighted: String?, items: [TimelineElement<Row>]) -> String? {
         guard let highlighted, items.contains(where: { $0.id == highlighted }) else { return nil }
         return highlighted
     }

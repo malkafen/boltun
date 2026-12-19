@@ -496,9 +496,9 @@ final class Workspace {
         )
     }
 
-    func channelItems(channelId: String) -> [TimelineItem] {
+    func channelLayout(channelId: String) -> TimelineLayout {
         let timeline = session.timelines[channelId] ?? ChannelTimeline()
-        return TimelineBuilder.items(
+        return TimelineLayout(
             posts: session.timelinePosts(channelId: channelId),
             context: timelineContext(
                 lastViewedAt: timeline.lastViewedAtOnOpen,
@@ -510,10 +510,11 @@ final class Workspace {
         )
     }
 
-    func threadItems(rootId: String) -> [TimelineItem] {
-        TimelineBuilder.threadItems(
+    func threadLayout(rootId: String) -> TimelineLayout {
+        TimelineLayout(
             posts: session.threadPosts(rootId: rootId),
-            context: timelineContext(lastViewedAt: 0, showReplyContext: false, followThreads: session.collapsedThreads)
+            context: timelineContext(lastViewedAt: 0, showReplyContext: false, followThreads: session.collapsedThreads),
+            thread: true
         )
     }
 
