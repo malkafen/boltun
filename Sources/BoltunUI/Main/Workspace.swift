@@ -23,7 +23,12 @@ struct ComposerTarget: Hashable, Sendable {
 final class RenderCache {
     private final class Box {
         let blocks: [MessageBlock]
-        init(_ blocks: [MessageBlock]) { self.blocks = blocks }
+        let context: MarkupContext
+
+        init(_ blocks: [MessageBlock], context: MarkupContext) {
+            self.blocks = blocks
+            self.context = context
+        }
     }
 
     private let cache = NSCache<NSString, Box>()
@@ -33,13 +38,42 @@ final class RenderCache {
         cache.countLimit = limit
     }
 
+    private func key(for post: Post) -> NSString {
+        "\(post.id)|\(post.message.hashValue)|\(post.message.utf16.count)" as NSString
+    }
+
     func blocks(for post: Post, context: MarkupContext) -> [MessageBlock] {
-        let key = "\(post.id)|\(post.message.hashValue)|\(post.message.utf16.count)" as NSString
-        if let hit = cache.object(forKey: key) { return hit.blocks }
+        let key = key(for: post)
+        if let hit = cache.object(forKey: key), hit.context == context { return hit.blocks }
         let blocks = MessageRenderer.render(post.message, context: context)
         renders += 1
-        cache.setObject(Box(blocks), forKey: key)
+        cache.setObject(Box(blocks, context: context), forKey: key)
         return blocks
+    }
+
+    func prepare(_ posts: [Post], context: MarkupContext) async {
+        let missing = posts.filter { post in
+            !post.isDeleted && !post.isBurnOnRead && !post.message.isEmpty
+                && cache.object(forKey: key(for: post))?.context != context
+        }
+        guard !missing.isEmpty, !Task.isCancelled else { return }
+        let prepared = await Self.render(missing, context: context)
+        guard !Task.isCancelled else { return }
+        for (post, blocks) in zip(missing, prepared) {
+            let key = key(for: post)
+            guard cache.object(forKey: key)?.context != context else { continue }
+            cache.setObject(Box(blocks, context: context), forKey: key)
+            renders += 1
+        }
+    }
+
+    private nonisolated static func render(_ posts: [Post], context: MarkupContext) async -> [[MessageBlock]] {
+        var result: [[MessageBlock]] = []
+        for post in posts {
+            guard !Task.isCancelled else { break }
+            result.append(MessageRenderer.render(post.message, context: context))
+        }
+        return result
     }
 }
 

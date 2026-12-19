@@ -21,6 +21,11 @@ struct TimelineEntryView: View {
                 onFrame: onFrame
             )
         }
+        .task(id: entry.id, priority: .utility) {
+            let nearby = layout.nearbyPosts(for: entry)
+            guard !nearby.isEmpty else { return }
+            await workspace.renderCache.prepare(nearby, context: workspace.markupContext())
+        }
     }
 }
 
@@ -98,11 +103,14 @@ struct NewMessagesLine: View {
 }
 
 struct MessageRow: View, Equatable {
+    @Environment(\.interfaceScale) private var scale
     let model: MessageRowModel
     let workspace: Workspace
     var inThread = false
     var highlighted = false
-    @State private var hovering: Bool
+    @Environment(ScrollActivity.self) private var activity: ScrollActivity?
+    @State private var pointerInside: Bool
+    var hovering: Bool { pointerInside && activity?.allowsHover != false }
     @State private var pickerShown = false
     @State private var allReactionsShown = false
     @State private var acknowledgementsShown = false
@@ -111,14 +119,13 @@ struct MessageRow: View, Equatable {
     @State private var allReactionsTab = ReactionTab.all
     @State private var editHistory: EditHistoryTarget?
     @State private var pinnedPostsShown = false
-    @Environment(\.fontScale) private var fontScale
 
     init(model: MessageRowModel, workspace: Workspace, inThread: Bool = false, highlighted: Bool = false, hovering: Bool = false) {
         self.model = model
         self.workspace = workspace
         self.inThread = inThread
         self.highlighted = highlighted
-        _hovering = State(initialValue: hovering)
+        _pointerInside = State(initialValue: hovering)
     }
 
     nonisolated static func == (lhs: MessageRow, rhs: MessageRow) -> Bool {
@@ -134,7 +141,7 @@ struct MessageRow: View, Equatable {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: scale.size(10)) {
             gutter
             VStack(alignment: .leading, spacing: 3) {
                 if !post.isDeleted && (post.isPinned || showsSaved) { markers }
@@ -193,7 +200,7 @@ struct MessageRow: View, Equatable {
         }
         .padding(.leading, 16)
         .padding(.trailing, 20)
-        .padding(.top, model.isContinuation ? 2 : 8)
+        .padding(.top, model.isContinuation ? 2 : scale.size(8))
         .padding(.bottom, 2)
         .background(background.animation(.easeOut(duration: 0.35), value: highlighted))
         .overlay(alignment: .leading) {
@@ -204,7 +211,7 @@ struct MessageRow: View, Equatable {
                 actionBar.offset(x: -16, y: model.isContinuation ? -14 : -8)
             }
         }
-        .onHover { hovering = $0 }
+        .onHover { pointerInside = $0 }
         .contextMenu { menuItems }
         .sheet(isPresented: $choosingReminder) {
             PostReminderPicker(workspace: workspace, onConfirm: scheduleReminder)
@@ -222,17 +229,17 @@ struct MessageRow: View, Equatable {
             Image(systemName: "info.circle")
                 .scaledFont(18)
                 .foregroundStyle(Theme.textSecondary)
-                .frame(width: 36, height: 22)
+                .frame(width: scale.size(36), height: scale.size(22))
         } else if model.isContinuation {
             timestamp
                 .scaledFont(10)
                 .fixedSize()
-                .frame(width: 36, alignment: .trailing)
+                .frame(width: scale.size(36), alignment: .trailing)
                 .padding(.top, 3)
                 .opacity(hovering ? 1 : 0)
         } else {
             profileTrigger(.avatar) {
-                Avatar(url: model.avatarURL, client: workspace.session.client, name: model.authorName, size: 36, status: model.authorStatus, statusRing: Theme.content)
+                Avatar(url: model.avatarURL, client: workspace.session.client, name: model.authorName, size: scale.size(36), status: model.authorStatus, statusRing: Theme.content)
             }
         }
     }
@@ -354,18 +361,22 @@ struct MessageRow: View, Equatable {
     @ViewBuilder var content: some View {
         if post.isDeleted {
             Text("(message deleted)")
-                .font(Theme.messageFont(scale: fontScale).italic())
+                .font(Theme.messageFont(scale: scale.text).italic())
                 .foregroundStyle(Theme.textSecondary)
         } else if model.isSystem {
             Text(MessageRenderer.plainText(post.message))
-                .font(Theme.messageFont(scale: fontScale))
+                .font(Theme.messageFont(scale: scale.text))
                 .foregroundStyle(Theme.textSecondary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         } else if !model.blocks.isEmpty || post.isEdited {
             VStack(alignment: .leading, spacing: 2) {
-                MessageBody(blocks: model.blocks, client: workspace.session.client)
-                    .mentionProfiles(workspace: workspace, anchor: ProfileAnchor(surface: profileSurface, kind: .mention, id: post.id), channelId: post.channelId)
+                let body = MessageBody(blocks: model.blocks, client: workspace.session.client)
+                if model.needsMentionTracking {
+                    body.mentionProfiles(workspace: workspace, anchor: ProfileAnchor(surface: profileSurface, kind: .mention, id: post.id), channelId: post.channelId)
+                } else {
+                    body
+                }
                 if post.isEdited {
                     let timestamp = TimeFormatting.full(post.editAt.mattermostDate, calendar: workspace.calendar)
                     if workspace.session.canViewEditHistory(of: post) {
@@ -401,7 +412,7 @@ struct MessageRow: View, Equatable {
                 Image(systemName: "face.smiling")
                     .scaledFont(12)
                     .foregroundStyle(Theme.textSecondary)
-                    .frame(width: 30, height: 22)
+                    .frame(width: scale.size(30), height: scale.size(22))
                     .background(Capsule().fill(Theme.reactionBackground))
             }
             .buttonStyle(.plain)
@@ -595,6 +606,7 @@ struct PostPeoplePopover<People: View>: ViewModifier {
 }
 
 struct ThreadSummaryButton: View {
+    @Environment(\.interfaceScale) private var scale
     let summary: ThreadSummary
     let client: APIClient?
     var following: Bool?
@@ -619,16 +631,20 @@ struct ThreadSummaryButton: View {
             Button(action: action) {
                 HStack(spacing: 4) {
                     Text(summary.replyText)
+                        .lineLimit(1)
+                        .layoutPriority(1)
                         .scaledFont(12.5, weight: .semibold)
                         .foregroundStyle(Theme.link)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? Theme.linkHover : .clear))
                     if !summary.lastReplyText.isEmpty {
-                        Text(summary.lastReplyText)
-                            .scaledFont(11.5)
-                            .foregroundStyle(Theme.textSecondary)
-                            .lineLimit(1)
+                        ViewThatFits(in: .horizontal) {
+                            Text(summary.lastReplyText)
+                                .scaledFont(11.5)
+                                .foregroundStyle(Theme.textSecondary)
+                            Color.clear.frame(width: 0, height: 0)
+                        }
                     }
                     if summary.hasNewReplies {
                         Circle().fill(Theme.link).frame(width: 7, height: 7).padding(.leading, 2).help("New replies")
@@ -641,6 +657,7 @@ struct ThreadSummaryButton: View {
             .pointerStyle(.link)
             .onHover { hovering = $0 }
             .help("Open thread")
+            .layoutPriority(1)
             if let following {
                 ThreadFollowButton(following: following, action: onToggleFollow)
             }
@@ -652,7 +669,7 @@ struct ThreadSummaryButton: View {
         HStack(spacing: -6) {
             ForEach(summary.participants) { participant in
                 Button { onSelectParticipant(participant) } label: {
-                    Avatar(url: participant.avatarURL, client: client, name: participant.name, size: 20)
+                    Avatar(url: participant.avatarURL, client: client, name: participant.name, size: scale.size(20))
                         .overlay(Circle().strokeBorder(Theme.content, lineWidth: 1.5))
                         .contentShape(Circle())
                 }
@@ -683,9 +700,13 @@ struct ThreadFollowButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: following ? (hovering ? "bell.slash" : "bell.fill") : "bell")
-                Text(title)
+            let bell = Image(systemName: following ? (hovering ? "bell.slash" : "bell.fill") : "bell")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    bell
+                    Text(title)
+                }
+                bell
             }
             .scaledFont(11.5, weight: .semibold)
             .foregroundStyle(following && !hovering ? Theme.link : (hovering ? Theme.textPrimary : Theme.textSecondary))
@@ -776,7 +797,7 @@ struct EmojiGlyphView: View {
 
 struct AttachmentsView: View {
     let attachments: [JSONValue]
-    @Environment(\.fontScale) private var fontScale
+    @Environment(\.interfaceScale.text) private var fontScale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

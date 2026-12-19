@@ -2,6 +2,7 @@ import BoltunKit
 import SwiftUI
 
 struct ReactionChip: View {
+    @Environment(\.interfaceScale) private var scale
     let reaction: ReactionChipModel
     let client: APIClient?
     var onSelectPerson: ((ReactionPerson) -> Void)?
@@ -11,14 +12,14 @@ struct ReactionChip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                EmojiGlyphView(name: reaction.emojiName, glyph: reaction.glyph, customEmojiId: reaction.customEmojiId, client: client, size: 14)
+                EmojiGlyphView(name: reaction.emojiName, glyph: reaction.glyph, customEmojiId: reaction.customEmojiId, client: client, size: scale.size(14))
                 Text("\(reaction.count)")
                     .scaledFont(11.5, weight: .semibold)
                     .monospacedDigit()
                     .foregroundStyle(reaction.isMine ? Theme.link : Theme.textSecondary)
             }
             .padding(.horizontal, 7)
-            .frame(minHeight: 22)
+            .frame(minHeight: scale.size(22))
             .background(Capsule().fill(reaction.isMine ? Theme.reactionMine : Theme.reactionBackground))
             .overlay(Capsule().strokeBorder(reaction.isMine ? Theme.reactionMineBorder : Color.clear))
         }
@@ -150,7 +151,7 @@ struct ReactorList: View {
     let client: APIClient?
     let visibleRows: Int
     var onSelect: ((ReactionPerson) -> Void)?
-    @Environment(\.fontScale) private var fontScale
+    @Environment(\.interfaceScale.text) private var fontScale
 
     var body: some View {
         let rowHeight = ReactorListLayout.rowHeight(fontScale: fontScale)
@@ -168,6 +169,7 @@ struct ReactorList: View {
 }
 
 struct ReactorRow: View {
+    @Environment(\.interfaceScale) private var scale
     let person: ReactionPerson
     var emojis: [ReactionEmoji] = []
     let client: APIClient?
@@ -205,7 +207,7 @@ struct ReactorRow: View {
             }
             Spacer(minLength: 0)
             ForEach(emojis, id: \.name) { emoji in
-                EmojiGlyphView(name: emoji.name, glyph: emoji.glyph, customEmojiId: emoji.customEmojiId, client: client, size: 14)
+                EmojiGlyphView(name: emoji.name, glyph: emoji.glyph, customEmojiId: emoji.customEmojiId, client: client, size: scale.size(14))
             }
         }
         .padding(.horizontal, 12)

@@ -21,6 +21,7 @@ struct RightPaneView: View {
 }
 
 struct PaneHeader<Accessory: View>: View {
+    @Environment(\.interfaceScale) private var scale
     let title: String
     var subtitle: String = ""
     let accessory: Accessory
@@ -35,17 +36,17 @@ struct PaneHeader<Accessory: View>: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(title).scaledFont(15, weight: .bold).foregroundStyle(Theme.textPrimary)
+            Text(title).scaledFont(15, weight: .bold).foregroundStyle(Theme.textPrimary).lineLimit(1).layoutPriority(1)
             if !subtitle.isEmpty {
                 Text(subtitle).scaledFont(12).foregroundStyle(Theme.textSecondary).lineLimit(1)
             }
-            Spacer()
-            accessory
+            Spacer(minLength: 0)
+            accessory.layoutPriority(1)
             IconButton(systemName: "xmark", help: "Close", action: onClose)
         }
         .padding(.leading, 16)
         .padding(.trailing, 10)
-        .frame(height: 56)
+        .frame(minHeight: scale.size(56))
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator).frame(height: 1) }
     }
 }
@@ -57,6 +58,7 @@ extension PaneHeader where Accessory == EmptyView {
 }
 
 struct ThreadPane: View {
+    @State private var activity = ScrollActivity()
     let workspace: Workspace
     let rootId: String
 
@@ -89,7 +91,10 @@ struct ThreadPane: View {
                             }
                         }
                         .padding(.vertical, 8)
+                        .environment(activity)
+                        .background { WheelScrolling(activity: activity) { activity.wheelActive = $0 } }
                     }
+                    .onScrollPhaseChange { _, phase in activity.phase = phase }
                     .defaultScrollAnchor(.top, for: .alignment)
                     .defaultScrollAnchor(.bottom, for: .initialOffset)
                     .defaultScrollAnchor(.bottom, for: .sizeChanges)

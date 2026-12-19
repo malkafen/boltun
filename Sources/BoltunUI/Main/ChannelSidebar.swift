@@ -130,6 +130,7 @@ struct ChannelSidebar: View {
                 }
                 .animation(.easeOut(duration: 0.15), value: sections.map(\.channelIds))
                 .animation(.easeOut(duration: 0.15), value: sections.map(\.id))
+                .background { WheelScrolling() }
             }
         }
         .background(Theme.sidebar)
@@ -200,6 +201,7 @@ extension Workspace {
 }
 
 struct SidebarHeader: View {
+    @Environment(\.interfaceScale) private var scale
     let workspace: Workspace
     @Environment(\.appRouter) private var router
 
@@ -253,7 +255,7 @@ struct SidebarHeader: View {
                 Image(systemName: "square.and.pencil")
                     .scaledFont(13, weight: .semibold)
                     .foregroundStyle(Theme.textPrimary)
-                    .frame(width: 28, height: 28)
+                    .frame(width: scale.size(28), height: scale.size(28))
                     .background(Circle().fill(Color.white.opacity(0.08)))
             }
             .menuStyle(.button)
@@ -263,7 +265,7 @@ struct SidebarHeader: View {
             .help("Browse channels or start a direct message")
         }
         .padding(.horizontal, 14)
-        .frame(height: 52)
+        .frame(minHeight: scale.size(52))
     }
 
     var teamName: String { workspace.session.currentTeam?.displayName ?? "Boltun" }
@@ -272,6 +274,7 @@ struct SidebarHeader: View {
 }
 
 struct MyStatusMenu: View {
+    @Environment(\.interfaceScale) private var scale
     let workspace: Workspace
     @Environment(\.appRouter) private var router
 
@@ -313,7 +316,7 @@ struct MyStatusMenu: View {
                 Button("Settings…") { router.openSettings() }
             }
         } label: {
-            Avatar(url: avatarURL, client: session.client, name: session.me?.username ?? "", size: 26, status: current)
+            Avatar(url: avatarURL, client: session.client, name: session.me?.username ?? "", size: scale.size(26), status: current)
                 .contentShape(Rectangle())
         }
         .menuStyle(.button)
@@ -333,19 +336,27 @@ struct MyStatusMenu: View {
 }
 
 struct FindChannelButton: View {
+    @Environment(\.interfaceScale) private var scale
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").scaledFont(11, weight: .semibold)
-                Text("Find channel").scaledFont(12.5)
-                Spacer()
-                Text("⌘K").scaledFont(11, weight: .medium).opacity(0.7)
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Text("Find channel").scaledFont(12.5)
+                        Spacer(minLength: 0)
+                        Text("⌘K").scaledFont(11, weight: .medium).opacity(0.7)
+                    }
+                    Text("Find channel").scaledFont(12.5).lineLimit(1)
+                    Text("Find").scaledFont(12.5).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .foregroundStyle(Theme.sidebarText)
             .padding(.horizontal, 10)
-            .frame(height: 28)
+            .frame(minHeight: scale.size(28))
             .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.07)))
             .contentShape(Rectangle())
         }
@@ -424,6 +435,7 @@ struct SidebarSectionHeader: View {
 }
 
 struct SidebarRow: View, Equatable {
+    @Environment(\.interfaceScale) private var scale
     let row: SidebarRowModel
     let workspace: Workspace
     let action: () -> Void
@@ -441,11 +453,11 @@ struct SidebarRow: View, Equatable {
         HStack(spacing: 0) {
             if let request = row.profileRequest {
                 ProfilePopoverTrigger(workspace: workspace, anchor: row.profileAnchor, request: request) {
-                    icon.frame(width: 20, height: 20)
+                    icon.frame(width: scale.size(20), height: scale.size(20))
                         .opacity(dimming)
                         .padding(.leading, 16)
                         .padding(.trailing, 4)
-                        .frame(minHeight: 30)
+                        .frame(minHeight: scale.size(30))
                 }
                 .help("View profile of \(row.title)")
                 .accessibilityLabel("View profile of \(row.title)")
@@ -454,7 +466,7 @@ struct SidebarRow: View, Equatable {
             Button(action: action) {
                 HStack(spacing: 8) {
                     if row.profileRequest == nil {
-                        icon.frame(width: 20, height: 20).opacity(dimming)
+                        icon.frame(width: scale.size(20), height: scale.size(20)).opacity(dimming)
                     }
                     Text(row.title)
                         .scaledFont(13.5, weight: emphasized && !row.selected ? .semibold : .regular)
@@ -472,7 +484,7 @@ struct SidebarRow: View, Equatable {
                 }
                 .padding(.leading, row.profileRequest == nil ? 16 : 4)
                 .padding(.trailing, hovering ? 4 : 14)
-                .frame(minHeight: 30)
+                .frame(minHeight: scale.size(30))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -511,7 +523,7 @@ struct SidebarRow: View, Equatable {
                 .frame(width: 18, height: 18)
                 .background(RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.14)))
         case .direct(_, let status, let avatarURL):
-            Avatar(url: avatarURL, client: workspace.session.client, name: row.title, size: 20, status: status)
+            Avatar(url: avatarURL, client: workspace.session.client, name: row.title, size: scale.size(20), status: status)
         }
     }
 }

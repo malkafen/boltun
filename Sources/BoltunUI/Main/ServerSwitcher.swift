@@ -125,6 +125,7 @@ struct ServerSwitcher: View {
 }
 
 struct ServerSwitcherLabel: View {
+    @Environment(\.interfaceScale) private var scale
     let current: ServerTileModel?
     let others: ChannelUnread
 
@@ -132,10 +133,10 @@ struct ServerSwitcherLabel: View {
         VStack(spacing: 3) {
             RoundedRectangle(cornerRadius: 10)
                 .fill(Theme.railTile)
-                .frame(width: 40, height: 40)
+                .frame(width: scale.size(40), height: scale.size(40))
                 .overlay(
                     Text(current?.initials ?? "+")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: scale.size(14), weight: .bold))
                         .foregroundStyle(Theme.textPrimary)
                 )
                 .opacity(current?.hint == .needsLogin || current?.hint == .failed ? 0.55 : 1)
@@ -143,15 +144,15 @@ struct ServerSwitcherLabel: View {
                 .overlay(alignment: .bottomTrailing) { hintIcon.offset(x: 5, y: 5) }
             HStack(spacing: 2) {
                 Text(current?.name ?? "Servers")
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(.system(size: scale.size(9.5), weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
             }
             .foregroundStyle(Theme.textSecondary)
-            .frame(maxWidth: 58)
+            .frame(maxWidth: scale.size(58))
         }
-        .frame(width: LeftRail.width)
+        .frame(width: scale.railWidth)
         .contentShape(Rectangle())
     }
 

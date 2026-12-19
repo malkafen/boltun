@@ -74,6 +74,11 @@ struct MessageRowModel: Equatable, Identifiable {
     var burnOnRead: BurnOnReadRowModel?
     var readStatus: ReadStatusRowModel?
 
+    var needsMentionTracking: Bool {
+        guard blocks.count == 1, case .paragraph(let text) = blocks.first else { return true }
+        return text.runs.contains { $0.link?.scheme?.lowercased() == MarkupLink.mentionScheme }
+    }
+
     static func == (lhs: MessageRowModel, rhs: MessageRowModel) -> Bool {
         lhs.post == rhs.post && lhs.authorName == rhs.authorName && lhs.avatarURL == rhs.avatarURL && lhs.authorStatus == rhs.authorStatus
             && lhs.isContinuation == rhs.isContinuation && lhs.isMine == rhs.isMine && lhs.mentionsMe == rhs.mentionsMe
@@ -188,6 +193,18 @@ struct TimelineLayout {
             result.append(.post(Reference(id: post.id, index: index, startsGroup: startsGroup)))
         }
         entries = result
+    }
+
+    func nearbyPosts(for entry: Entry) -> [Post] {
+        let stride = 8
+        guard case .post(let reference) = entry, reference.index.isMultiple(of: stride) else { return [] }
+        var nearby: [Post] = []
+        for offset in stride..<(stride * 2) {
+            for index in [reference.index - offset, reference.index + offset] where posts.indices.contains(index) {
+                nearby.append(posts[index])
+            }
+        }
+        return nearby
     }
 
     func item(for entry: Entry) -> TimelineItem {
