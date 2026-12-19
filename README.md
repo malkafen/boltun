@@ -67,6 +67,7 @@ or [benchmark scripts](scripts/bench/run.sh).
 - Read and write Markdown, code blocks, tables, emoji and @mentions. Attach files and open images at full resolution.
 - Click the eye in a channel or thread to preview Markdown. Remote images stay hidden and sending is disabled. Press Esc or click **Back to writing** to resume.
 - Choose **Pin to Channel** from a message menu. Click the pin in the channel header to see pinned messages, jump to a post or reply, or unpin it for everyone.
+- In search results, saved messages and pinned messages, click an avatar, author or @mention to see a profile. Click a filename to preview it, the bookmark to save or unsave a message, or **Jump** to open the original. Right-click to copy text or a link.
 - Choose **Forward…** on a message or reply to send its link with an optional comment. For public posts, pick a joined channel in this team or an existing conversation. Private channels, direct messages and group messages stay in the original conversation. Burn-on-read messages cannot be forwarded.
 - See edits, deletions, reactions, typing indicators and availability in real time. Set your own status from the sidebar.
 - Click a participant avatar beside the reply count to see their profile. Click the reply count to open the thread. You can also open profiles from the reaction menu, **View All Reactions** and the acknowledgements list.

@@ -1,4 +1,5 @@
 import AppKit
+import BoltunMarkup
 import Testing
 @testable import BoltunKit
 @testable import BoltunUI
@@ -15,15 +16,83 @@ import Testing
         #expect(!TimelineBuilder.canGroup(third, after: second))
     }
 
-    @Test func previewsHideBurnOnReadContentAndIncludeFileNames() {
+    @Test func pinnedPreviewsKeepLinksAndMentionsWithoutFetchingImages() throws {
+        let workspace = Fixture.workspace()
         var post = Fixture.townPosts()[6]
-        post.message = "**Checkout**\nnext"
-        #expect(PinnedPostRow.preview(post) == "Checkout next")
-        post.message = ""
-        #expect(PinnedPostRow.preview(post) == "screenshot.png")
+        post.message = "**Checkout** @alice\n\n> [notes](https://example.com)\n\n![diagram](https://example.com/a.png)"
+        let row = SearchResultRow(workspace: workspace, post: post, closePins: {})
+        let block = try #require(row.previewBlocks.first)
+        guard case .paragraph(let text) = block else {
+            Issue.record("Expected a compact pinned preview")
+            return
+        }
+        #expect(String(text.characters) == "Checkout @alice notes diagram")
+        #expect(text.runs.compactMap { $0.link?.absoluteString } == ["boltun-mention://alice", "https://example.com", "https://example.com/a.png"])
+        #expect(row.attachments.map(\.name) == ["screenshot.png", "quarterly-report.pdf"])
+    }
+
+    @Test func compactPreviewLimitsLongMessagesAndPreservesNestedText() {
+        let text = SearchResultRow.compactText([
+            .list(ordered: false, start: 1, items: [[.paragraph("one")]]),
+            .table(header: ["two"], rows: [["three"]]), .thematicBreak, .code(language: nil, code: "four")
+        ])
+        #expect(String(text.characters) == "one two three four")
+        let long = SearchResultRow.compactText([.paragraph(AttributedString(String(repeating: "a", count: 500)))])
+        #expect(long.characters.count == 201)
+        #expect(long.characters.last == "…")
+        let local = SearchResultRow.compactText([.image(url: URL(fileURLWithPath: "/tmp/test"), alt: "diagram")])
+        #expect(local == AttributedString("diagram"))
+    }
+
+    @Test func searchAndPinnedPreviewsConcealBurnOnReadTextAndFiles() async {
+        let workspace = Fixture.workspace()
+        var post = Fixture.townPosts()[6]
         post.type = PostType.burnOnRead
         post.message = "Do not display"
-        #expect(PinnedPostRow.preview(post) == "Burn-on-read message")
+        let search = SearchResultRow(workspace: workspace, post: post)
+        let pinned = SearchResultRow(workspace: workspace, post: post, closePins: {})
+        for row in [search, pinned] {
+            #expect(row.previewBlocks == [.paragraph("Burn-on-read message")])
+            #expect(row.attachments.isEmpty)
+            await row.preview(post.metadata.files[0])
+            #expect(workspace.previewFile == nil)
+        }
+    }
+
+    @Test func pinnedAuthorAndMentionAreIndependentOfSearchAndSavedResults() async {
+        let workspace = Fixture.workspace()
+        let post = Fixture.townPosts()[4]
+        let result = SearchResultRow(workspace: workspace, post: post)
+        let pinned = SearchResultRow(workspace: workspace, post: post, closePins: {})
+        workspace.rightPane = .search
+        #expect(result.anchor(.name) == ProfileAnchor(surface: .search, kind: .name, id: post.id))
+        #expect(pinned.anchor(.avatar) == ProfileAnchor(surface: .pinned, kind: .avatar, id: post.id))
+        workspace.rightPane = .savedPosts
+        #expect(result.anchor(.name).surface == .saved)
+        await workspace.showMentionProfile(name: "alice", anchor: pinned.anchor(.mention), channelId: post.channelId, point: nil)
+        #expect(workspace.profileBinding(for: pinned.anchor(.mention)).wrappedValue)
+        #expect(!workspace.profileBinding(for: result.anchor(.mention)).wrappedValue)
+        #expect(workspace.highlightedPostId == nil)
+    }
+
+    @Test func previewUsesOnlyThePostGalleryAndDoesNotJump() async {
+        let workspace = Fixture.workspace()
+        let post = Fixture.townPosts()[6]
+        var closed = false
+        let pinned = SearchResultRow(workspace: workspace, post: post, closePins: { closed = true })
+        await pinned.preview(post.metadata.files[0])
+        #expect(closed)
+        #expect(workspace.previewGallery.map(\.id) == ["f-img"])
+        #expect(workspace.highlightedPostId == nil)
+    }
+
+    @Test func jumpClosesThePinListAndHighlightsTheMessage() async {
+        let workspace = Fixture.workspace()
+        let post = Fixture.townPosts()[8]
+        var closed = false
+        SearchResultRow(workspace: workspace, post: post, closePins: { closed = true }).jump()
+        #expect(closed)
+        #expect(await eventually { workspace.highlightedPostId == post.id })
     }
 
     @Test func popoverFetchesPinsOnAppearance() async throws {

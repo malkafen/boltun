@@ -11,6 +11,8 @@ struct ProfileAnchor: Hashable, Sendable {
         case sidebar
         case search
         case members
+        case pinned
+        case saved
     }
 
     enum Kind: String, Sendable {

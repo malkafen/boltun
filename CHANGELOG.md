@@ -10,6 +10,7 @@ This changelog lists user-visible changes in Boltun. It follows
 
 - Create public and private channels, add team members and start or reopen group conversations.
 - Save messages for later across teams and browse pinned messages in a channel.
+- Open profiles, links and attachments directly from pinned messages, saved messages and search results.
 - Restore unsent text drafts in channels, direct messages and threads after restarting Boltun.
 - Preview Markdown, quote a message and forward a link with an optional comment.
 - Type `/` to browse and run commands from the current Mattermost server.
