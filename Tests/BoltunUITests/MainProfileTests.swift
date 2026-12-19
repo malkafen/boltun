@@ -333,7 +333,7 @@ struct ProfileWorkspaceTests {
         let workspace = Fixture.workspace(transport: transport())
         let rep = await MainSnapshot.render(ChannelView(workspace: workspace), size: CGSize(width: 820, height: 640), name: "profile-triggers-channel")
         #expect(MainSnapshot.distinctColors(rep) > 6)
-        workspace.searchResults = [Fixture.townPosts()[4], Fixture.townPosts()[0]]
+        workspace.session.searchResultIds = ["p4", "p0"]
         workspace.rightPane = .search
         await MainSnapshot.render(RightPaneView(workspace: workspace), size: CGSize(width: 380, height: 400), name: "profile-triggers-search")
     }

@@ -69,6 +69,8 @@ public final class ServerSession {
     public private(set) var savedPostIds = Set<String>()
     var savedPostRequests: [String: UUID] = [:]
     public internal(set) var posts: [String: Post] = [:]
+    var searchResultIds: [String] = []
+    @ObservationIgnored private var searchRevision = 0
     public internal(set) var ephemeralPosts: [Post] = []
     public internal(set) var timelines: [String: ChannelTimeline] = [:]
     public internal(set) var threads: [String: ThreadState] = [:]
@@ -412,7 +414,11 @@ public final class ServerSession {
     }
 
     public func updateToken(_ token: String?) {
-        if token != client.token { ephemeralPosts.removeAll() }
+        if token != client.token {
+            ephemeralPosts.removeAll()
+            searchResultIds.removeAll()
+            searchRevision += 1
+        }
         client.token = token
     }
 
@@ -946,17 +952,39 @@ public final class ServerSession {
         }
     }
 
+    public var searchResults: [Post] {
+        searchResultIds.compactMap { id in
+            guard let post = posts[id], !post.isDeleted, !deletedPostIds.contains(id),
+                  !deletedPostIds.contains(post.rootId) else { return nil }
+            return post
+        }
+    }
+
     public func search(_ terms: String) async -> [Post] {
-        guard let teamId = currentTeamId, !terms.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
+        searchRevision += 1
+        searchResultIds = []
+        guard let teamId = currentTeamId, !terms.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
+        let revision = searchRevision
+        let generation = lifecycleGeneration
         do {
             let results = try await client.searchPosts(teamId: teamId, terms: terms)
-            for post in results.posts.values where posts[post.id] == nil { posts[post.id] = post }
+            try checkLifecycle(generation)
+            guard revision == searchRevision else { return [] }
             let found = results.orderedPosts
+            var seen = Set<String>()
+            searchResultIds = found.compactMap { post in
+                guard !post.isDeleted, !deletedPostIds.contains(post.id), !deletedPostIds.contains(post.rootId),
+                      seen.insert(post.id).inserted else { return nil }
+                if posts[post.id] == nil || (posts[post.id]?.updateAt ?? 0) < post.updateAt { store(post) }
+                return post.id
+            }
             await ensureUsers(found.map(\.userId))
             await ensureChannels(found.map(\.channelId))
-            return found
+            try checkLifecycle(generation)
+            guard revision == searchRevision else { return [] }
+            return searchResults
         } catch {
-            report(error)
+            if revision == searchRevision, generation == lifecycleGeneration { report(error) }
             return []
         }
     }

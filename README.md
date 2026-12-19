@@ -66,7 +66,7 @@ or [benchmark scripts](scripts/bench/run.sh).
 - See edits, deletions, reactions, typing indicators and availability in real time. Set your own status from the sidebar.
 - Click **Edited** on your own message or choose **View Edit History** to see the current text and previous versions, newest first. Availability depends on your server and permissions.
 - Open replies in a side pane or turn off **Collapsed reply threads** in Settings to read them inline.
-- Choose **Save for Later** on a message or reply. Open the bookmark next to **Find channel** to browse saved messages across teams on this server, jump to the original or remove a bookmark. Saves sync with Mattermost. Older saved messages and search results beyond the loaded history open in the thread pane.
+- Choose **Save for Later** on a message or reply. Open the bookmark next to **Find channel** to browse saved messages across teams on this server, jump to the original or remove a bookmark. Saves sync with Mattermost. Older saved messages and search results beyond the loaded history open in the thread pane. This also works when you choose **Open in channel** in a file’s menu.
 - Follow or unfollow a thread from its footer or the message menu. Depending on your notification settings, Boltun follows threads automatically when someone mentions you, uses `@channel` or `@all`, or matches one of your keywords.
 - Choose **Quote** from a message menu to append its text to your channel or thread draft. Type your reply below the quote. Burn-on-read messages cannot be quoted.
 
@@ -117,7 +117,8 @@ Messages and attachments are excluded from this cache.
 
 Channel history stays in memory. In addition to the active channel, Boltun keeps up to 20 recently visited
 channels per server, normally retaining the latest 120 messages in each. Older pages load again as you scroll.
-Open threads, saved posts and pending sends can keep additional messages in memory.
+Open threads, saved posts, pending sends and the latest search results can keep additional messages in memory.
+Search results reflect message edits and deletions received while you are connected.
 
 At startup, Boltun reads each server’s token in the background. If macOS asks for Keychain access,
 you can use other servers while the request is pending. In Settings, **Checking Keychain…** means

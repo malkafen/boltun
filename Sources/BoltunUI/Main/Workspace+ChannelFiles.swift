@@ -51,8 +51,9 @@ extension Workspace {
     func openInChannel(_ file: FileInfo) async {
         guard !file.postId.isEmpty else { return }
         let sequence = beginScroll()
-        guard let post = await session.openPermalink(postId: file.postId) else { return }
-        await highlight(postId: post.id, sequence: sequence)
+        let pane = rightPane
+        guard let post = await session.openPermalink(postId: file.postId), pane == rightPane else { return }
+        await highlight(postId: post.id, sequence: sequence, fallbackToThread: true)
     }
 
     func closeQuickLook() {

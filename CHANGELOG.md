@@ -24,6 +24,7 @@ This changelog lists user-visible changes in Boltun. It follows
   longer count toward team, server or Dock badges.
 - Boltun stores preferences in `~/.config/boltun/` and navigation state in
   `~/.local/share/boltun/`. It copies existing settings on upgrade.
+- Keep search results up to date across channel switches and open older file results in a thread.
 - The local installer verifies the app signature before replacing an existing installation.
 
 ### Fixed
