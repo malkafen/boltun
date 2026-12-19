@@ -49,6 +49,19 @@ extension ServerSession {
         return currentTeamId == team.id && currentChannelId == channel.id
     }
 
+    public func openJoinedChannel(teamName: String, name: String, group: Bool) async -> Bool {
+        guard let team = teams.first(where: { $0.name == teamName }) else { return false }
+        let revision = beginNavigation()
+        let loaded = await ensureTeamLoaded(team.id)
+        guard revision == navigationRevision, !Task.isCancelled else { return true }
+        guard loaded, let channel = channels.values.first(where: { channel in
+            guard channel.name == name, members[channel.id] != nil else { return false }
+            return group ? channel.type == .group : !channel.type.isDirectOrGroup && channel.teamId == team.id
+        }) else { return false }
+        await selectTeam(team.id, channelId: channel.id)
+        return true
+    }
+
     public func openPermalink(postId: String) async -> Post? {
         let revision = beginNavigation()
         do {
