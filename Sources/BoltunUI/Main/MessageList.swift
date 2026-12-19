@@ -122,7 +122,8 @@ final class ScrollTracker {
 
     private var task: Task<Void, Never>?
     private(set) var motion: Motion?
-    private(set) var userScrolling = false
+    let activity = ScrollActivity()
+    var userScrolling: Bool { activity.userScrolling }
     private var loadingOlder = false
     var follow = ScrollFollowState()
     var head: TimelineHead?
@@ -152,8 +153,16 @@ final class ScrollTracker {
     }
 
     func phaseChanged(_ phase: ScrollPhase) {
-        userScrolling = phase == .interacting || phase == .decelerating
-        guard userScrolling else { return }
+        activity.phase = phase
+        if activity.gestureActive { beganScrolling() }
+    }
+
+    func wheelChanged(_ active: Bool) {
+        activity.wheelActive = active
+        if active { beganScrolling() }
+    }
+
+    private func beganScrolling() {
         cancelMotion()
         follow.settled = true
         follow.scrolled(atBottom: metrics.isAtBottom)
@@ -173,6 +182,12 @@ final class ScrollTracker {
         let previous = head
         head = newHead
         guard settled, let previous, previous != newHead, new.contentHeight != old.contentHeight, !old.isAtBottom else { return nil }
+        if userScrolling {
+            let heightChange = new.contentHeight - old.contentHeight
+            let movement = new.distanceFromTop - old.distanceFromTop
+            guard heightChange > 0, abs(movement) < abs(movement - heightChange) else { return nil }
+            return max(0, new.distanceFromTop + heightChange)
+        }
         return Self.compensatedOffset(preserving: old.distanceFromBottom, in: new)
     }
 
@@ -245,6 +260,7 @@ private struct MessageScrollView: View {
         let session = workspace.session
         let tracked = UnreadScrollTarget.trackedIds(items: items)
         let timeline = session.timelines[channelId] ?? ChannelTimeline()
+        let head = TimelineHead(timeline)
         let lastPost = timeline.postIds.last.flatMap { session.posts[$0] }
         let highlighted = workspace.highlightedPostId
         ScrollView {
@@ -269,6 +285,12 @@ private struct MessageScrollView: View {
             }
             .scrollTargetLayout()
             .padding(.bottom, 10)
+            .background {
+                WheelScrolling(activity: tracker.activity) { active in
+                    tracker.wheelChanged(active)
+                    handleManualScroll()
+                }
+            }
         }
         .overlay(alignment: .top) {
             if timeline.loaded && timeline.isLoading && timeline.hasMoreOlder {
@@ -280,14 +302,12 @@ private struct MessageScrollView: View {
                     .allowsHitTesting(false)
             }
         }
+        .environment(tracker.activity)
         .defaultScrollAnchor(.bottom)
         .scrollPosition($position)
         .onScrollPhaseChange { _, phase in
             tracker.phaseChanged(phase)
-            if tracker.userScrolling && initial != .pending {
-                initial = .done
-                if toast?.positioned == false { finishInitialPositioning() }
-            }
+            handleManualScroll()
         }
         .onDisappear {
             tracker.cancelMotion()
@@ -306,7 +326,7 @@ private struct MessageScrollView: View {
                 containerWidth: geometry.containerSize.width
             )
         } action: { old, metrics in
-            scrolled(old: old, metrics: metrics)
+            scrolled(old: old, metrics: metrics, head: head)
         }
         .onChange(of: lastPost?.id, initial: true) {
             postsChanged()
@@ -340,6 +360,12 @@ private struct MessageScrollView: View {
         tracker.follow.settled && initial == .done && tracker.motion == nil
     }
 
+    private func handleManualScroll() {
+        guard tracker.userScrolling, initial != .pending else { return }
+        if initial != .done { initial = .done }
+        if toast?.positioned == false { finishInitialPositioning() }
+    }
+
     private func prepareToast() {
         let model = workspace.channelToast
         guard model.mountId != mountId else { return }
@@ -348,19 +374,17 @@ private struct MessageScrollView: View {
         if tracker.metrics.containerWidth > 0 { model.resized(width: tracker.metrics.containerWidth) }
     }
 
-    private func scrolled(old: ScrollMetrics, metrics: ScrollMetrics) {
+    private func scrolled(old: ScrollMetrics, metrics: ScrollMetrics, head: TimelineHead) {
         if tracker.metrics.containerWidth != metrics.containerWidth { toast?.resized(width: metrics.containerWidth) }
         tracker.metrics = metrics
-        let session = workspace.session
-        let current = session.timelines[channelId] ?? ChannelTimeline()
-        if let offset = tracker.compensation(head: TimelineHead(current), old: old, new: metrics, settled: isSettled) {
-            position.scrollTo(y: offset)
+        if let offset = tracker.compensation(head: head, old: old, new: metrics, settled: isSettled) {
+            tracker.activity.scrollOnce(to: offset)
             return
         }
         report(metrics)
         guard initial == .done else { return }
         tracker.follow.scrolled(atBottom: metrics.isAtBottom, contentGrewInPlace: metrics.grewInPlace(from: old))
-        loadOlderIfNeeded(current)
+        if metrics.shouldLoadOlder, let current = workspace.session.timelines[channelId] { loadOlderIfNeeded(current) }
         if let toast, metrics.crossedToastThreshold(from: old, threshold: toast.farFromBottomThreshold) {
             toast.scrolled(atBottom: metrics.isAtBottom, offsetFromBottom: metrics.distanceFromBottom)
         }
@@ -490,7 +514,13 @@ private struct MessageScrollView: View {
         case .top:
             cancelInitialPositioning()
             tracker.follow.settled = true
-            position.forceScroll(to: .top, edgeItemId: items.first?.id)
+            let head = tracker.head
+            tracker.move(.alignment) {
+                position.scrollTo(edge: .top)
+                try? await Task.sleep(for: Self.settleDelay)
+                guard !Task.isCancelled, tracker.head == head, tracker.metrics.distanceFromTop > 1 else { return }
+                tracker.activity.scrollOnce(to: 0)
+            }
         case .bottom:
             cancelInitialPositioning()
             tracker.follow.jumpedToBottom()

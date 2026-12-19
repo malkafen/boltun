@@ -142,23 +142,18 @@ struct RemoteImage<Placeholder: View>: View {
     var body: some View {
         let key = url.map { ImageStore.key($0, client: client, maxPixel: maxPixel) }
         let image = loaded?.key == key ? loaded?.image : url.flatMap { ImageStore.shared.cached($0, client: client, maxPixel: maxPixel) }
-        Group {
-            if let image {
-                Image(nsImage: image)
-                    .resizable()
-                    .interpolation(.high)
-                    .aspectRatio(contentMode: contentMode)
-            } else {
-                placeholder()
+        if let image {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: contentMode)
+        } else if let url, let key {
+            placeholder().task(id: key) {
+                guard let image = await ImageStore.shared.image(for: url, client: client, maxPixel: maxPixel), !Task.isCancelled else { return }
+                loaded = (key, image)
             }
-        }
-        .task(id: key) {
-            guard let url, let key else {
-                loaded = nil
-                return
-            }
-            guard let image = await ImageStore.shared.image(for: url, client: client, maxPixel: maxPixel), !Task.isCancelled else { return }
-            loaded = (key, image)
+        } else {
+            placeholder()
         }
     }
 }

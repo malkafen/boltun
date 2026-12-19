@@ -8,7 +8,9 @@ This changelog lists user-visible changes in Boltun. It follows
 
 ### Changed
 
-- Format messages as they come into view in channels and threads. Manual scrolling now cancels pending jumps, and the history loading indicator no longer shifts the conversation.
+- Use 14.25-point text for messages and the composer at 100% zoom, with larger channel names, avatars and buttons. The sidebar and thread pane now adapt to zoom and window width.
+- Smooth mouse wheel scrolling at the display’s refresh rate in channels, threads and the sidebar. Prepare nearby messages in the background and pause hover actions during scrolling.
+- Manual scrolling cancels pending jumps. Loading history no longer leaves a scroll target that can pull the conversation back later.
 
 ## [0.10.1] - 2026-12-19
 

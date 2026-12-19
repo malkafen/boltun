@@ -3,6 +3,7 @@ import BoltunKit
 import SwiftUI
 
 struct ComposerView: View {
+    @Environment(\.interfaceScale) private var scale
     let state: ComposerState
     let workspace: Workspace
     var placeholder: String
@@ -109,7 +110,7 @@ struct ComposerView: View {
                         Image(systemName: state.editingPostId == nil ? "paperplane.fill" : "checkmark")
                             .scaledFont(12, weight: .semibold)
                             .foregroundStyle(state.canSend ? .white : Theme.textSecondary)
-                            .frame(width: 32, height: 26)
+                            .frame(width: scale.size(32), height: scale.size(26))
                             .background(RoundedRectangle(cornerRadius: 5).fill(state.canSend ? Theme.accent : Color.white.opacity(0.06)))
                     }
                     .buttonStyle(.plain)
@@ -120,8 +121,8 @@ struct ComposerView: View {
                 .opacity(state.isPreviewing ? 0.5 : 1)
             }
             .padding(.horizontal, 12)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
+            .padding(.top, scale.size(10))
+            .padding(.bottom, scale.size(6))
             .background(RoundedRectangle(cornerRadius: 8).fill(Theme.inputBackground))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(state.editingPostId == nil ? Theme.border : Theme.warning.opacity(0.6)))
             .overlay(alignment: .top) {

@@ -68,6 +68,8 @@ or [benchmark scripts](scripts/bench/run.sh).
 
 ### Messages and threads
 
+- Use ⌘+ and ⌘− to zoom the workspace, or choose **Settings → General → Interface zoom**. Press ⌘0 to return to 100%. Messages and the composer use 14.25-point text at 100%.
+- In channels, threads and the sidebar, mouse wheel steps follow the display refresh rate, including ProMotion. Trackpad gestures keep their native momentum. Message actions appear when scrolling stops. Turn on **Reduce motion** in macOS to skip wheel smoothing.
 - Scroll at any time to stop a jump to a message or the unread line. Older messages load as you approach the top.
 - Press ⇧⌘F to search messages. Use ⌘K to jump to a channel or direct message.
 - Click a post, thread, joined channel or conversation link on the current Mattermost server to open it in Boltun. Links to other servers open externally.

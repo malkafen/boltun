@@ -278,7 +278,7 @@ struct ChannelMembersWorkspaceTests {
         await workspace.membersModel(channelId: "town").start()
         let pane = await MainSnapshot.render(RightPaneView(workspace: workspace), size: CGSize(width: 380, height: 620), name: "members-pane")
         #expect(MainSnapshot.distinctColors(pane) > 4)
-        let header = await MainSnapshot.render(ChannelHeader(workspace: workspace, channel: Fixture.channels()[0]), size: CGSize(width: 820, height: 60), name: "members-header")
+        let header = await MainSnapshot.render(ChannelHeader(workspace: workspace, channel: Fixture.channels()[0]).background(Theme.content), size: CGSize(width: 820, height: 60), name: "members-header")
         #expect(MainSnapshot.distinctColors(header) > 3)
         await MainSnapshot.render(ChannelMembersButton(count: nil, active: false) {}, size: CGSize(width: 60, height: 24))
         await MainSnapshot.render(ChannelMemberRow(workspace: workspace, channelId: "town", entry: ChannelMemberEntry(id: "alice", displayName: "alice", username: "alice", status: .online, isAdmin: false, lastPictureUpdate: 0)), size: CGSize(width: 380, height: 48))

@@ -701,7 +701,7 @@ enum InteractiveSession {
         workspace.requestScroll(.newMessages)
         #expect(await waitUntil { abs((workspace.scrollReport.newMessagesLineTop ?? -1) - UnreadScrollTarget.toastClearance) < 2 })
         workspace.requestScroll(.top)
-        #expect(await waitUntil { workspace.scrollReport.distanceFromTop < 1 })
+        #expect(await waitUntil { workspace.scrollReport.distanceFromTop < 1 }, "\(workspace.scrollReport)")
         workspace.requestScroll(.post("p2"))
         #expect(await waitUntil { workspace.scrollReport.distanceFromTop > 0 }, "\(workspace.scrollReport)")
         workspace.requestScroll(.bottom)

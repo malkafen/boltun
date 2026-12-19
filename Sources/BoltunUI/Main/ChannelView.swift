@@ -5,13 +5,14 @@ import UniformTypeIdentifiers
 
 struct ChannelView: View {
     let workspace: Workspace
+    var compactHeader = false
     @State private var dropTargeted = false
 
     var body: some View {
         let session = workspace.session
         VStack(spacing: 0) {
             if let channel = session.currentChannel {
-                ChannelHeader(workspace: workspace, channel: channel)
+                ChannelHeader(workspace: workspace, channel: channel, compact: compactHeader)
                 ConnectionBanners(workspace: workspace)
                 MessageListView(workspace: workspace, channelId: channel.id)
                     .id(channel.id)
@@ -91,13 +92,16 @@ struct EmptyChannelView: View {
 }
 
 struct ChannelHeader: View {
+    @Environment(\.interfaceScale) private var scale
     let workspace: Workspace
     let channel: Channel
+    var compact = false
 
     var body: some View {
         let session = workspace.session
         let favorite = session.isFavorite(channelId: channel.id)
-        HStack(spacing: 12) {
+        let layout = compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     if let profile = ProfilePresentation.direct(channel, me: session.myId, surface: .header) {
@@ -146,14 +150,15 @@ struct ChannelHeader: View {
                 }
             }
             .layoutPriority(1)
-            Spacer(minLength: 12)
+            if !compact { Spacer(minLength: 12) }
             SearchField(text: Binding(get: { workspace.searchQuery }, set: { workspace.searchQuery = $0 }), placeholder: "Search messages", focusRequest: workspace.searchFocusRequest) {
                 Task { await workspace.search() }
             }
-            .frame(minWidth: 105, idealWidth: 230, maxWidth: 230)
+            .frame(minWidth: 105, idealWidth: 230, maxWidth: compact ? .infinity : 230)
         }
-        .padding(.horizontal, 18)
-        .frame(minHeight: 56)
+        .padding(.vertical, compact ? 8 : 0)
+        .padding(.horizontal, compact ? 12 : 18)
+        .frame(minHeight: scale.size(56))
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator).frame(height: 1) }
         .task(id: channel.id) { await workspace.loadMemberCount(channelId: channel.id) }
     }
@@ -166,6 +171,7 @@ struct ChannelHeader: View {
 }
 
 struct DirectProfileButton: View {
+    @Environment(\.interfaceScale) private var scale
     let workspace: Workspace
     let channel: Channel
     let profile: ProfilePresentation
@@ -177,7 +183,7 @@ struct DirectProfileButton: View {
         ProfilePopoverTrigger(workspace: workspace, anchor: profile.anchor, request: profile.request, arrowEdge: .bottom) {
             HStack(spacing: 10) {
                 Avatar(url: workspace.profileAvatarURL(for: profile.request), client: session.client,
-                       name: name, size: intro ? 36 : 24, status: session.statuses[profile.request.userId] ?? .offline,
+                       name: name, size: scale.size(intro ? 36 : 24), status: session.statuses[profile.request.userId] ?? .offline,
                        statusRing: Theme.content)
                 if intro {
                     Text(name).scaledFont(22, weight: .bold).foregroundStyle(Theme.textPrimary)
@@ -244,6 +250,7 @@ struct ChannelMembersButton: View {
             Label(count.map(String.init) ?? "-", systemImage: active ? "person.fill" : "person")
                 .scaledFont(11.5, weight: .medium)
                 .monospacedDigit()
+                .fixedSize()
                 .foregroundStyle(active ? Theme.link : hovering ? Theme.textPrimary : Theme.textSecondary)
                 .padding(.horizontal, 5)
                 .padding(.vertical, 2)
@@ -263,6 +270,7 @@ struct ChannelMembersButton: View {
 }
 
 struct SearchField: View {
+    @Environment(\.interfaceScale) private var scale
     @Binding var text: String
     var placeholder = "Search"
     var focusRequest = 0
@@ -287,7 +295,7 @@ struct SearchField: View {
             }
         }
         .padding(.horizontal, 9)
-        .frame(minHeight: 28)
+        .frame(minHeight: scale.size(28))
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.separator))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(focused ? Theme.accent.opacity(0.8) : .clear))

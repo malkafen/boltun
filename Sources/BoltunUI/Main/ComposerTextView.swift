@@ -102,7 +102,7 @@ struct ComposerTextView: NSViewRepresentable {
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = false
-        Self.applyPreferences(to: textView, fontSize: fontSize * context.environment.fontScale, spellChecking: context.environment.spellChecking)
+        Self.applyPreferences(to: textView, fontSize: fontSize * context.environment.interfaceScale.text, spellChecking: context.environment.spellChecking)
         textView.textContainerInset = .zero
         textView.textContainer?.lineFragmentPadding = 0
         textView.textContainer?.widthTracksTextView = true
@@ -129,7 +129,7 @@ struct ComposerTextView: NSViewRepresentable {
         let coordinator = context.coordinator
         guard let textView = coordinator.textView else { return }
         if textView.isEditable == state.isPreviewing { textView.isEditable = !state.isPreviewing }
-        if Self.applyPreferences(to: textView, fontSize: fontSize * context.environment.fontScale, spellChecking: context.environment.spellChecking) {
+        if Self.applyPreferences(to: textView, fontSize: fontSize * context.environment.interfaceScale.text, spellChecking: context.environment.spellChecking) {
             coordinator.updateHeight()
         }
         if coordinator.appliedRevision != state.textRevision {

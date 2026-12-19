@@ -80,16 +80,17 @@ extension UserStatusValue {
 }
 
 struct CountBadge: View {
+    @Environment(\.interfaceScale) private var scale
     let count: Int
     var color: Color = Theme.mentionBadge
 
     var body: some View {
         Text(BadgeText.count(count))
-            .font(.system(size: 10.5, weight: .bold))
+            .font(.system(size: scale.size(10.5), weight: .bold))
             .monospacedDigit()
             .foregroundStyle(.white)
             .padding(.horizontal, 5)
-            .frame(minWidth: 18, minHeight: 16)
+            .frame(minWidth: scale.size(18), minHeight: scale.size(16))
             .background(Capsule().fill(color))
     }
 }
@@ -142,6 +143,7 @@ struct FlowLayout: Layout {
 }
 
 struct IconButton: View {
+    @Environment(\.interfaceScale) private var scale
     let systemName: String
     var help: String = ""
     var size: CGFloat = 13
@@ -152,9 +154,9 @@ struct IconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: size, weight: .medium))
+                .font(.system(size: scale.size(size), weight: .medium))
                 .foregroundStyle(hovering ? Theme.textPrimary : tint)
-                .frame(width: size + 15, height: size + 15)
+                .frame(width: scale.size(size + 15), height: scale.size(size + 15))
                 .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? Color.white.opacity(0.08) : .clear))
                 .contentShape(Rectangle())
         }
@@ -209,7 +211,7 @@ struct Banner: View {
 }
 
 struct ScaledFont: ViewModifier {
-    @Environment(\.fontScale) private var scale
+    @Environment(\.interfaceScale.text) private var scale
     let size: CGFloat
     var weight: Font.Weight = .regular
     var design: Font.Design = .default

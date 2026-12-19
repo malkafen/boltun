@@ -12,6 +12,77 @@ struct MainLayoutTests {
         return hosting.fittingSize.height
     }
 
+    @Test func workspaceZoomScalesTextAndControlsTogether() {
+        var environment = EnvironmentValues()
+        let standard = environment.interfaceScale
+        #expect(13.5 * standard.text == 14.25)
+        #expect(standard.size(36) == 40)
+        #expect(standard.size(30) == 33)
+        environment.fontScale = 0.9
+        #expect(environment.interfaceScale.size(36) == 36)
+        #expect(abs(environment.interfaceScale.text - 0.95) < 0.001)
+        environment.fontScale = 1.2
+        #expect(environment.interfaceScale.railWidth > standard.railWidth)
+        #expect(environment.interfaceScale.size(36) == 48)
+        environment.fontScale = 2
+        #expect(environment.interfaceScale.text * 13.5 == 28.5)
+        #expect(environment.interfaceScale.controls == 1.4)
+        environment.fontScale = 0.7
+        #expect(environment.interfaceScale.controls == 0.9)
+    }
+
+    @Test func panesFitTheWindowAndReturnToTheirRequestedWidths() {
+        let standard = InterfaceScale(zoom: 1)
+        let sidebar = standard.size(250)
+        let pane = standard.size(400)
+        let narrow = WorkspaceColumns(width: 900 - standard.railWidth - 1, sidebar: sidebar, pane: pane)
+        #expect(narrow.sidebar == 200)
+        #expect(narrow.pane == 300)
+        #expect(narrow.channel + narrow.sidebar + narrow.pane + standard.railWidth + 3 == 900)
+        let medium = WorkspaceColumns(width: 920, sidebar: sidebar, pane: pane)
+        #expect(medium.sidebar + medium.pane + 2 + 380 == 920)
+        let wide = WorkspaceColumns(width: 1200, sidebar: sidebar, pane: pane)
+        #expect(wide.sidebar == sidebar && wide.pane == pane)
+        let zoomedOut = WorkspaceColumns(width: 1200, sidebar: 130, pane: 195)
+        #expect(zoomedOut.sidebar == 200 && zoomedOut.pane == 300)
+        let zoomedIn = WorkspaceColumns(width: 1600, sidebar: 500, pane: 800)
+        #expect(zoomedIn.sidebar == 380 && zoomedIn.pane == 640)
+        let hidden = WorkspaceColumns(width: 850, sidebar: nil, pane: pane)
+        #expect(hidden.sidebar == 0 && hidden.pane == pane)
+        let closed = WorkspaceColumns(width: 850, sidebar: sidebar, pane: nil)
+        #expect(closed.sidebar == sidebar && closed.pane == 0)
+    }
+
+    @Test func narrowChannelMovesSearchBelowTheTitle() throws {
+        let workspace = Fixture.workspace()
+        let channel = try #require(workspace.session.currentChannel)
+        let compact = ChannelHeader(workspace: workspace, channel: channel, compact: true)
+        let regular = ChannelHeader(workspace: workspace, channel: channel)
+        #expect(height(compact, width: 326) > height(regular))
+    }
+
+    @Test func zoomChangesNativeEditorAndSidebarRow() throws {
+        let workspace = Fixture.workspace()
+        let state = workspace.composer(for: ComposerTarget(channelId: "town"))
+        let row = try #require(SidebarRowModel.make(channelId: "town", session: workspace.session))
+        let sidebar = SidebarRow(row: row, workspace: workspace) {}
+        #expect(height(sidebar.environment(\.fontScale, 1.2)) > height(sidebar))
+        let host = NSHostingView(rootView: ComposerTextView(state: state).environment(\.fontScale, 1.0))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 90), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer {
+            window.contentView = nil
+            window.close()
+        }
+        MainSnapshot.pump(0.1)
+        let editor = try #require(DebugAutomation.editors(in: host).first)
+        #expect(editor.fontSize == 14.25)
+        host.rootView = ComposerTextView(state: state).environment(\.fontScale, 1.2)
+        MainSnapshot.pump(0.1)
+        #expect(abs((DebugAutomation.editors(in: host).first?.fontSize ?? 0) - 17.1) < 0.001)
+    }
+
     @Test func hoverDoesNotChangeRowHeight() {
         let workspace = Fixture.workspace()
         let context = workspace.timelineContext(lastViewedAt: 0, showReplyContext: true)

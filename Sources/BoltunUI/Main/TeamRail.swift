@@ -68,10 +68,11 @@ extension ServerSession {
 }
 
 struct LeftRail: View {
+    @Environment(\.interfaceScale) private var scale
     let model: AppModel
     let onAddServer: () -> Void
 
-    static let width: CGFloat = 64
+    static let width = InterfaceScale(zoom: 1).railWidth
 
     var body: some View {
         VStack(spacing: 0) {
@@ -85,7 +86,7 @@ struct LeftRail: View {
                 Spacer()
             }
         }
-        .frame(width: Self.width)
+        .frame(width: scale.railWidth)
         .frame(maxHeight: .infinity)
         .background(Theme.serverRail, ignoresSafeAreaEdges: [.horizontal, .bottom])
     }
@@ -97,6 +98,7 @@ struct LeftRail: View {
 }
 
 struct TeamList: View {
+    @Environment(\.interfaceScale) private var scale
     let session: ServerSession
     @State private var dragging: String?
 
@@ -113,7 +115,7 @@ struct TeamList: View {
                 }
                 ForEach(others) { tile in row(tile) }
                 Color.clear
-                    .frame(width: LeftRail.width, height: 44)
+                    .frame(width: scale.railWidth, height: scale.size(44))
                     .contentShape(Rectangle())
                     .onDrop(of: [.plainText], delegate: dropDelegate(.endOfOthers))
             }
@@ -143,11 +145,12 @@ struct TeamList: View {
 }
 
 struct TeamSectionDivider: View {
+    @Environment(\.interfaceScale) private var scale
     var body: some View {
         Rectangle()
             .fill(Theme.separator)
             .frame(width: 32, height: 1)
-            .frame(width: LeftRail.width, height: 9)
+            .frame(width: scale.railWidth, height: 9)
             .contentShape(Rectangle())
     }
 }
@@ -216,6 +219,7 @@ struct TeamDropDelegate: DropDelegate {
 }
 
 struct TeamTile: View, Equatable {
+    @Environment(\.interfaceScale) private var scale
     let tile: TeamTileModel
     let client: APIClient?
     let action: () -> Void
@@ -240,14 +244,14 @@ struct TeamTile: View, Equatable {
                     .animation(.easeOut(duration: 0.12), value: indicatorHeight)
                 Spacer(minLength: 0)
                 icon
-                    .frame(width: 40, height: 40)
+                    .frame(width: scale.size(40), height: scale.size(40))
                     .clipShape(RoundedRectangle(cornerRadius: tile.selected || hovering ? 12 : 16))
                     .opacity(tile.muted && !tile.selected ? 0.5 : (tile.selected || hovering ? 1 : 0.8))
                     .overlay(alignment: .topTrailing) { badge.offset(x: 7, y: -5) }
                     .overlay(alignment: .bottomTrailing) { mutedIndicator.offset(x: 5, y: 4) }
                 Spacer(minLength: 0)
             }
-            .frame(width: LeftRail.width, height: 44)
+            .frame(width: scale.railWidth, height: scale.size(44))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -262,7 +266,7 @@ struct TeamTile: View, Equatable {
                 .fill(tile.selected ? Theme.railTileSelected : Theme.railTile)
                 .overlay(
                     Text(tile.initials)
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: scale.size(14), weight: .bold))
                         .foregroundStyle(tile.selected ? .white : Theme.textPrimary)
                 )
         }

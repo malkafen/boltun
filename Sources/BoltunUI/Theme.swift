@@ -1,5 +1,22 @@
 import SwiftUI
 
+struct InterfaceScale: Equatable {
+    let zoom: Double
+
+    var text: Double { zoom * (14.25 / 13.5) }
+    var controls: CGFloat { min(1.4, max(0.9, zoom * (40.0 / 36.0))) }
+
+    var railWidth: CGFloat { size(64) }
+
+    func size(_ points: CGFloat) -> CGFloat {
+        (points * controls).rounded()
+    }
+}
+
+extension EnvironmentValues {
+    var interfaceScale: InterfaceScale { InterfaceScale(zoom: fontScale) }
+}
+
 public enum Theme {
     public static let serverRail = Color(red: 0.07, green: 0.08, blue: 0.10)
     public static let sidebar = Color(red: 0.11, green: 0.12, blue: 0.15)

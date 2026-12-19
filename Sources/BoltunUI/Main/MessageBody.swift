@@ -20,9 +20,13 @@ struct MessageBody: View {
     var scale: Double = 1
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                BlockView(block: block, client: client, scale: scale)
+        if blocks.count == 1, let block = blocks.first {
+            BlockView(block: block, client: client, scale: scale)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                    BlockView(block: block, client: client, scale: scale)
+                }
             }
         }
     }
@@ -32,7 +36,7 @@ struct BlockView: View {
     let block: MessageBlock
     let client: APIClient?
     var scale: Double = 1
-    @Environment(\.fontScale) private var fontScale
+    @Environment(\.interfaceScale.text) private var fontScale
     @Environment(\.loadsMessageImages) private var loadsMessageImages
 
     var effectiveScale: Double { scale * fontScale }

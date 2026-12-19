@@ -84,31 +84,66 @@ final class WorkspaceRegistry {
     var count: Int { workspaces.count }
 }
 
+struct WorkspaceColumns {
+    static let sidebarRange: ClosedRange<CGFloat> = 200...380
+    static let paneRange: ClosedRange<CGFloat> = 300...640
+
+    let sidebar: CGFloat
+    let pane: CGFloat
+    let channel: CGFloat
+
+    init(width: CGFloat, sidebar: CGFloat?, pane: CGFloat?) {
+        let dividers: CGFloat = (sidebar == nil ? 0 : 1) + (pane == nil ? 0 : 1)
+        let available = max(0, width - dividers)
+        let minimumPane = pane == nil ? 0 : Self.paneRange.lowerBound
+        let minimumSidebar = sidebar == nil ? 0 : Self.sidebarRange.lowerBound
+        let center = min(380, max(0, available - minimumSidebar - minimumPane))
+        let sidebarLimit = max(0, available - center - minimumPane)
+        self.sidebar = min(max(sidebar ?? 0, minimumSidebar), Self.sidebarRange.upperBound, sidebarLimit)
+        let paneLimit = max(0, available - center - self.sidebar)
+        self.pane = min(max(pane ?? 0, minimumPane), Self.paneRange.upperBound, paneLimit)
+        channel = max(0, available - self.sidebar - self.pane)
+    }
+}
+
 struct WorkspaceView: View {
+    @Environment(\.interfaceScale) private var scale
     @Bindable var workspace: Workspace
     var server: ServerConfig?
     @Environment(\.appRouter) private var router
     @State private var sidebarWidth: CGFloat = 250
     @State private var paneWidth: CGFloat = 400
 
+    private func scaledWidth(_ width: Binding<CGFloat>, displayed: CGFloat) -> Binding<CGFloat> {
+        Binding(get: { displayed }, set: { width.wrappedValue = $0 / scale.controls })
+    }
+
     var body: some View {
         let session = workspace.session
-        HStack(spacing: 0) {
-            if router?.isSidebarVisible ?? true {
-                HStack(spacing: 0) {
-                    ChannelSidebar(workspace: workspace)
-                        .frame(width: sidebarWidth)
-                        .clipped()
-                    ResizeHandle(width: $sidebarWidth, range: 200...380, direction: 1)
+        let showSidebar = router?.isSidebarVisible ?? true
+        GeometryReader { geometry in
+            let columns = WorkspaceColumns(
+                width: geometry.size.width,
+                sidebar: showSidebar ? scale.size(sidebarWidth) : nil,
+                pane: workspace.rightPane == nil ? nil : scale.size(paneWidth)
+            )
+            HStack(spacing: 0) {
+                if showSidebar {
+                    HStack(spacing: 0) {
+                        ChannelSidebar(workspace: workspace)
+                            .frame(width: columns.sidebar)
+                            .clipped()
+                        ResizeHandle(width: scaledWidth($sidebarWidth, displayed: columns.sidebar), range: WorkspaceColumns.sidebarRange, direction: 1)
+                    }
+                    .transition(.move(edge: .leading).combined(with: .opacity))
                 }
-                .transition(.move(edge: .leading).combined(with: .opacity))
-            }
-            ChannelView(workspace: workspace)
-                .frame(minWidth: 380)
-            if workspace.rightPane != nil {
-                ResizeHandle(width: $paneWidth, range: 300...640, direction: -1)
-                RightPaneView(workspace: workspace)
-                    .frame(width: paneWidth)
+                ChannelView(workspace: workspace, compactHeader: columns.channel < scale.size(440))
+                    .frame(width: columns.channel)
+                if workspace.rightPane != nil {
+                    ResizeHandle(width: scaledWidth($paneWidth, displayed: columns.pane), range: WorkspaceColumns.paneRange, direction: -1)
+                    RightPaneView(workspace: workspace)
+                        .frame(width: columns.pane)
+                }
             }
         }
         .overlay {

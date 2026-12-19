@@ -28,7 +28,7 @@ public struct GeneralSettingsView: View {
                     Text("Mark your direct and group messages once the other members have seen them.")
                 }
                 Toggle("Check spelling while typing", isOn: $model.settings.spellChecking)
-                LabeledContent("Text size") {
+                LabeledContent("Interface zoom") {
                     HStack {
                         Slider(value: $model.settings.fontScale, in: AppRouter.fontScaleRange, step: AppRouter.fontScaleStep)
                             .frame(width: 160)
