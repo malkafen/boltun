@@ -4,6 +4,7 @@
 
 Boltun is a free, open-source [Mattermost](https://mattermost.com) client for **Apple Silicon Macs running macOS 15 or later**.
 Keep several servers open in one window, follow threads beside your channel and get native notifications for mentions and direct messages.
+You can also give an [AI agent](#read-only-agent-access) temporary, read-only access to selected channels via MCP or HTTP.
 
 In a [three-server benchmark](docs/benchmark.md), Boltun 0.7.0 used **54 MB of memory at idle** and **95 MB after three minutes of live messages**.
 [Mattermost Desktop](https://github.com/mattermost/desktop) 6.3.1 used 764 MB and 974 MB in the same test.
