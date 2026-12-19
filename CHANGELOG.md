@@ -8,6 +8,7 @@ This changelog lists user-visible changes in Boltun. It follows
 
 ### Added
 
+- Expand previous message versions, copy their text or review it in the editor before saving.
 - Create public and private channels, add team members and start or reopen group conversations.
 - Save messages for later across teams and browse pinned messages in a channel.
 - Restore unsent text drafts in channels, direct messages and threads after restarting Boltun.
