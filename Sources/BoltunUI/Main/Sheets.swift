@@ -6,6 +6,7 @@ struct BrowseChannelsSheet: View {
     @State private var channels: [Channel] = []
     @State private var loading = true
     @State private var filter = ""
+    @State private var expandedId: String?
     @State var creation: ChannelCreationModel?
     @Environment(\.dismiss) private var dismiss
 
@@ -30,6 +31,7 @@ struct BrowseChannelsSheet: View {
         .background(Theme.content)
         .task(id: session.currentTeamId) {
             if creation?.team.id != session.currentTeamId { creation = nil }
+            expandedId = nil
             loading = true
             let result = await session.browsePublicChannels()
             guard !Task.isCancelled else { return }
@@ -54,28 +56,68 @@ struct BrowseChannelsSheet: View {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 200)
             } else {
                 List(Self.filtered(channels, query: filter)) { channel in
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "globe").foregroundStyle(Theme.textSecondary).padding(.top, 2)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(channel.displayName).scaledFont(13.5, weight: .semibold)
-                            if !channel.purpose.isEmpty {
-                                Text(channel.purpose).scaledFont(12).foregroundStyle(Theme.textSecondary).lineLimit(2)
-                            }
-                        }
-                        Spacer()
-                        let joined = session.members[channel.id] != nil
-                        Button(joined ? "View" : "Join") {
-                            dismiss()
-                            Task {
-                                if joined { await workspace.select(channelId: channel.id) } else { await session.join(channel: channel) }
-                            }
-                        }
+                    BrowseChannelRow(channel: channel, joined: session.members[channel.id] != nil, expandedId: $expandedId) {
+                        dismiss()
+                        Task { await workspace.select(channelId: channel.id) }
+                    } join: {
+                        dismiss()
+                        Task { await session.join(channel: channel) }
                     }
-                    .padding(.vertical, 3)
                 }
                 .scrollContentBackground(.hidden)
                 .frame(minHeight: 320)
             }
+        }
+    }
+}
+
+struct BrowseChannelRow: View {
+    let channel: Channel
+    let joined: Bool
+    @Binding var expandedId: String?
+    let view: () -> Void
+    let join: () -> Void
+
+    var expanded: Bool { !joined && expandedId == channel.id }
+
+    func select() {
+        if joined {
+            view()
+        } else {
+            expandedId = expanded ? nil : channel.id
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Button(action: select) {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "globe").foregroundStyle(Theme.textSecondary).padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(channel.displayName).scaledFont(13.5, weight: .semibold)
+                        if expanded {
+                            Text(verbatim: "~\(channel.name)").scaledFont(12).foregroundStyle(Theme.textSecondary)
+                        }
+                        if !channel.purpose.isEmpty {
+                            Text(verbatim: channel.purpose).scaledFont(12).foregroundStyle(Theme.textSecondary)
+                                .lineLimit(expanded ? nil : 2)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    if !joined {
+                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                            .scaledFont(10).foregroundStyle(Theme.textSecondary)
+                    }
+                }
+                .padding(.vertical, 3)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .pointerStyle(.link)
+            .help(joined ? "View channel" : expanded ? "Hide details" : "Show details")
+            Button(joined ? "View" : "Join", action: joined ? view : join)
+                .buttonStyle(.bordered)
         }
     }
 }
