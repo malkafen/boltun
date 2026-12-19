@@ -87,8 +87,11 @@ struct AppHarness {
         #expect(app.session(for: harness.first.id) == nil)
         #expect(session?.connection == .idle)
         #expect(harness.credentials.token(for: harness.first.id) == nil)
-        #expect(app.needsLogin.contains(harness.first.id))
-        #expect(harness.store.load().servers[0].url == moved.url)
+        let replacement = app.servers[0]
+        #expect(replacement.id != harness.first.id)
+        #expect(app.selectedServerId == replacement.id)
+        #expect(app.needsLogin == [replacement.id])
+        #expect(harness.store.load().servers[0] == replacement)
         app.updateServer(ServerConfig(name: "Ghost", url: moved.url))
         #expect(app.servers.count == 2)
     }

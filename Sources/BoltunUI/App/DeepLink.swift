@@ -59,6 +59,7 @@ public struct DeepLink: Equatable, Sendable {
     public init?(url: URL) {
         guard let scheme = url.scheme?.lowercased(),
               Self.appSchemes.contains(scheme) || Self.webSchemes.contains(scheme),
+              url.user == nil, url.password == nil, APIClient.hasSafePath(url),
               let host = url.host(percentEncoded: false)?.lowercased(), !host.isEmpty
         else { return nil }
         if scheme == "boltun", host == DebugCommand.host { return nil }
@@ -73,20 +74,22 @@ public struct DeepLink: Equatable, Sendable {
 
     public func match(in servers: [ServerConfig]) -> DeepLinkMatch? {
         var best: (score: Int, match: DeepLinkMatch)?
+        var ambiguous = false
         for server in servers {
             guard let score = score(for: server.url) else { continue }
-            if best == nil || score > best!.score {
+            if score == best?.score {
+                ambiguous = true
+            } else if best == nil || score > best!.score {
+                ambiguous = false
                 let prefix = Self.components(of: server.url).count
                 best = (score, DeepLinkMatch(server: server, route: DeepLinkRoute(components: Array(path.dropFirst(prefix)))))
             }
         }
-        return best?.match
+        return ambiguous ? nil : best?.match
     }
 
     static func messageRoute(for url: URL, on server: URL) -> DeepLinkRoute? {
-        guard let link = DeepLink(url: url), link.isWeb, link.scheme == server.scheme?.lowercased(),
-              url.user == nil, url.password == nil, link.score(for: server) != nil,
-              !url.path(percentEncoded: true).lowercased().contains("%2f") else { return nil }
+        guard let link = DeepLink(url: url), link.isWeb, link.score(for: server) != nil else { return nil }
         let parts = Array(link.path.dropFirst(components(of: server).count))
         guard parts.count == 3, !parts.contains("."), !parts.contains("..") else { return nil }
         let route = DeepLinkRoute(components: parts)
@@ -97,7 +100,8 @@ public struct DeepLink: Equatable, Sendable {
     }
 
     func score(for serverURL: URL) -> Int? {
-        guard serverURL.host(percentEncoded: false)?.lowercased() == host else { return nil }
+        guard !isWeb || scheme == serverURL.scheme?.lowercased(),
+              serverURL.host(percentEncoded: false)?.lowercased() == host else { return nil }
         let serverPath = Self.components(of: serverURL)
         guard path.starts(with: serverPath) else { return nil }
         var score = serverPath.count * 2

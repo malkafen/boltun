@@ -21,10 +21,10 @@ public struct APIClient: Sendable {
     }
     public let transport: HTTPTransport
 
-    public init(baseURL: URL, token: String? = nil, transport: HTTPTransport = URLSessionTransport()) {
+    public init(baseURL: URL, token: String? = nil, transport: HTTPTransport? = nil) {
         self.baseURL = baseURL
         self.token = token
-        self.transport = transport
+        self.transport = transport ?? URLSessionTransport()
     }
 
     public static func normalize(_ raw: String) throws -> URL {
@@ -36,12 +36,29 @@ public struct APIClient: Sendable {
               let scheme = components.scheme?.lowercased(),
               scheme == "http" || scheme == "https",
               let host = components.host, !host.isEmpty,
-              let url = components.url
+              components.user == nil, components.password == nil,
+              components.query == nil, components.fragment == nil,
+              let url = components.url, Self.hasSafePath(url)
         else { throw APIError.invalidURL(raw) }
         return url
     }
 
     public var apiBase: URL { baseURL.appending(path: "api/v4") }
+
+    package static func hasSafePath(_ url: URL) -> Bool {
+        let path = url.path(percentEncoded: true).lowercased()
+        guard !path.contains("%2f"), !path.contains("%5c"), !path.contains("%25"),
+              !path.contains("\\"), !path.contains("//") else { return false }
+        return !url.path(percentEncoded: false).split(separator: "/").contains { $0 == "." || $0 == ".." }
+    }
+
+    package func ownsAPIURL(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == baseURL.scheme?.lowercased(),
+              let host = url.host(), host.lowercased() == baseURL.host()?.lowercased(),
+              url.port == baseURL.port, url.user == nil, url.password == nil,
+              Self.hasSafePath(url) else { return false }
+        return url.path(percentEncoded: true).hasPrefix(apiBase.path(percentEncoded: true) + "/")
+    }
 
     public func url(_ path: String, query: [String: String] = [:]) -> URL {
         var components = URLComponents(url: apiBase.appending(path: path), resolvingAgainstBaseURL: false)!
@@ -79,6 +96,7 @@ public struct APIClient: Sendable {
 
     @discardableResult
     public func perform(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        guard let url = request.url, ownsAPIURL(url) else { throw APIError.invalidResponse }
         let data: Data
         let response: HTTPURLResponse
         do {

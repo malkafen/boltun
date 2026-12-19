@@ -68,7 +68,7 @@ or [benchmark scripts](scripts/bench/run.sh).
 - Boltun filters command names locally. Arguments stay in the composer until you run the command.
   Private responses appear above the composer. Dismiss the latest one to see earlier responses. Commands do not open links automatically.
 - Read and write Markdown, code blocks, tables, emoji and @mentions. Attach files and open images at full resolution.
-- Click a file in a message or a completed upload in your draft to preview it. Use the download arrow to save a document. Click a Markdown image to enlarge it. Integration cards support web links in author names, titles and text.
+- Click a file in a message or a completed upload in your draft to preview it. Use the download arrow to save a document. Click an inline image to enlarge it. External Markdown images appear as links and load only when you open them. Integration cards support web links in author names, titles and text.
 - Click the eye in a channel or thread to preview Markdown. Remote images stay hidden and sending is disabled. Press Esc or click **Back to writing** to resume.
 - Click a timestamp to jump to the message. Click **Pinned** or **Saved** above a message to browse the corresponding list. Use **Copy code** to copy a code block without its Markdown fences.
 - Choose **Pin to Channel** from a message menu. Click the pin in the channel header to see pinned messages, jump to a post or reply, or unpin it for everyone.
@@ -156,6 +156,17 @@ Downloads and images opened in an external app stay in your chosen download fold
 
 The app is ad-hoc signed. If macOS blocks the first launch, follow
 [Apple’s instructions for opening an app from an unidentified developer](https://support.apple.com/guide/mac-help/mh40616/mac).
+
+### Server isolation
+
+Use the final server address, including its port and installation path. Each session has a separate HTTP cache
+and WebSocket connection. Boltun rejects API redirects and loads inline images only from the current server’s
+Mattermost media endpoints. When several servers share a hostname, include the port in `mattermost://` and
+`boltun://` links. Boltun skips ambiguous links.
+
+Changing a server address in Settings starts a fresh connection and resets that server’s team layout and
+channel selection. Sign in again at the new address. SSO requests a private browser session, so your identity
+provider may ask you to sign in again.
 
 ### Local files
 

@@ -101,7 +101,12 @@ struct MarkdownImage: View {
     var source: URL? { enabled ? AttachmentSummary.webURL(url.absoluteString) : nil }
 
     var body: some View {
-        if let source {
+        if let source, ImageStore.authorizedClient(for: source, client: client) == nil {
+            Link(destination: source) {
+                Label(alt.isEmpty ? "Open image in browser" : alt, systemImage: "arrow.up.right.square")
+            }
+            .help(source.absoluteString)
+        } else if let source {
             Button { expanded = true } label: {
                 RemoteImage(url: source, client: client, maxPixel: 900, contentMode: .fit) { placeholder }
                     .frame(maxWidth: 420, maxHeight: 320, alignment: .leading)

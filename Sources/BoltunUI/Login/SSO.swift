@@ -116,7 +116,7 @@ public final class SystemWebAuthenticator: NSObject, WebAuthenticating, ASWebAut
             let gate = WebAuthenticationGate(continuation)
             let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme, completionHandler: Self.completionHandler(gate))
             session.presentationContextProvider = self
-            session.prefersEphemeralWebBrowserSession = false
+            session.prefersEphemeralWebBrowserSession = true
             self.session = session
             if !session.start() {
                 gate.resume(with: .failure(.failed("Could not start the sign-in session.")))

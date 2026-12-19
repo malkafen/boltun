@@ -41,8 +41,16 @@ public final class AppRouter {
     public var sheet: AppSheet?
     public var isSidebarVisible = true
     public var isThreadPaneVisible = false
-    public var pendingThreadRootId: String?
-    public var pendingPostId: String?
+    private var routeOwner: UUID?
+    private var threadRootId: String?
+    private var postId: String?
+    public var pendingThreadRootId: String? { ownsRoute ? threadRootId : nil }
+    public var pendingPostId: String? { ownsRoute ? postId : nil }
+
+    private var ownsRoute: Bool {
+        routeOwner != nil && routeOwner == model.selectedSession?.client.cacheID
+    }
+
     public var settingsTab: SettingsTab = .general
     public private(set) var lastCommand: AppCommandEvent?
     public private(set) var lastRouteError: String?
@@ -88,10 +96,12 @@ public final class AppRouter {
         case .toggleThreadPane:
             isThreadPaneVisible.toggle()
         case .openThread(let rootId):
-            pendingThreadRootId = rootId
+            prepareRoute()
+            threadRootId = rootId
             isThreadPaneVisible = true
         case .highlightPost(let postId):
-            pendingPostId = postId
+            prepareRoute()
+            self.postId = postId
         case .focusQuickSwitcher, .focusSearch, .focusComposer:
             break
         }
@@ -103,14 +113,23 @@ public final class AppRouter {
     public func toggleSidebar() { send(.toggleSidebar) }
     public func toggleThreadPane() { send(.toggleThreadPane) }
 
+    private func prepareRoute() {
+        guard !ownsRoute else { return }
+        routeOwner = model.selectedSession?.client.cacheID
+        threadRootId = nil
+        postId = nil
+    }
+
     public func consumePendingThreadRootId() -> String? {
-        defer { pendingThreadRootId = nil }
-        return pendingThreadRootId
+        guard ownsRoute else { return nil }
+        defer { threadRootId = nil }
+        return threadRootId
     }
 
     public func consumePendingPostId() -> String? {
-        defer { pendingPostId = nil }
-        return pendingPostId
+        guard ownsRoute else { return nil }
+        defer { postId = nil }
+        return postId
     }
 
     public var selectedIndex: Int? {

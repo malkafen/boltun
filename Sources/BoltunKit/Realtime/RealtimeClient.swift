@@ -15,6 +15,7 @@ public final class URLSessionWebSocketConnection: WebSocketConnection, @unchecke
 
     init(task: URLSessionWebSocketTask) {
         self.task = task
+        task.delegate = RejectRedirects.shared
         task.maximumMessageSize = 16 << 20
         task.resume()
     }

@@ -505,7 +505,7 @@ func body(_ request: URLRequest) -> [String: Any] {
             if url.lastPathComponent == "bad" { throw APIError.invalidResponse }
             return (TestImages.png(seed: url.absoluteString, size: 32), nil)
         }
-        let url = URL(string: "http://mm.test/a.png")!
+        let url = client.fileURL(id: "a")
         let first = Task { await store.image(for: url, client: client, maxPixel: 16) != nil }
         let second = Task { await store.image(for: url, client: client, maxPixel: 16) != nil }
         #expect(await first.value)
@@ -514,7 +514,7 @@ func body(_ request: URLRequest) -> [String: Any] {
         #expect(store.cached(url, client: client, maxPixel: 16)?.size.width == 16)
         _ = await store.image(for: url, client: client, maxPixel: 16)
         #expect(counter.value == 1)
-        let bad = URL(string: "http://mm.test/bad")!
+        let bad = client.fileURL(id: "bad")
         #expect(await store.image(for: bad, client: client, maxPixel: 16) == nil)
         #expect(await store.image(for: bad, client: client, maxPixel: 16) == nil)
         #expect(counter.value == 2)
