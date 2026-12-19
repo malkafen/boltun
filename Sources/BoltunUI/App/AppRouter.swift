@@ -37,6 +37,7 @@ public final class AppRouter {
     public static let fontScaleStep = 0.1
 
     public let model: AppModel
+    let agentAccess: AgentAccessSettings
     public var sheet: AppSheet?
     public var isSidebarVisible = true
     public var isThreadPaneVisible = false
@@ -55,6 +56,7 @@ public final class AppRouter {
 
     public init(model: AppModel) {
         self.model = model
+        agentAccess = AgentAccessSettings(model: model)
     }
 
     public func presentAddServer() {

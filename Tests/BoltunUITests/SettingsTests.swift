@@ -12,8 +12,8 @@ struct SettingsTests {
     }
 
     @Test func tabsHaveTitlesAndIcons() {
-        #expect(SettingsTab.allCases.map(\.title) == ["Servers", "General", "Notifications", "About"])
-        #expect(Set(SettingsTab.allCases.map(\.systemImage)).count == 4)
+        #expect(SettingsTab.allCases.map(\.title) == ["Servers", "General", "Notifications", "Agent Access", "About"])
+        #expect(Set(SettingsTab.allCases.map(\.systemImage)).count == 5)
     }
 
     @Test func togglesLaunchAtLogin() {

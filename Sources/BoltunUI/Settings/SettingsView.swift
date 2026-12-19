@@ -25,6 +25,9 @@ public struct SettingsView: View {
             NotificationSettingsView(viewModel: notifications)
                 .tabItem { Label(SettingsTab.notifications.title, systemImage: SettingsTab.notifications.systemImage) }
                 .tag(SettingsTab.notifications)
+            AgentSettingsView(settings: router.agentAccess)
+                .tabItem { Label(SettingsTab.agentAccess.title, systemImage: SettingsTab.agentAccess.systemImage) }
+                .tag(SettingsTab.agentAccess)
             AboutSettingsView(info: .current, openURL: router.openExternalURL)
                 .tabItem { Label(SettingsTab.about.title, systemImage: SettingsTab.about.systemImage) }
                 .tag(SettingsTab.about)

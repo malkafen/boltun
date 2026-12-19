@@ -42,6 +42,7 @@ public struct ThreadState: Equatable, Sendable {
 @Observable
 public final class ServerSession {
     public let serverId: UUID
+    @ObservationIgnored weak var agentReader: AgentReader?
     public internal(set) var client: APIClient
     public var connection: ConnectionState = .idle
     public internal(set) var me: User?
@@ -390,6 +391,7 @@ public final class ServerSession {
     }
 
     func stopRealtime() {
+        agentReader?.revoke()
         ephemeralPosts.removeAll()
         lifecycleGeneration += 1
         savedPostRequests.removeAll()
@@ -415,6 +417,7 @@ public final class ServerSession {
 
     public func updateToken(_ token: String?) {
         if token != client.token {
+            agentReader?.revoke()
             ephemeralPosts.removeAll()
             searchResultIds.removeAll()
             searchRevision += 1
@@ -585,6 +588,7 @@ public final class ServerSession {
             channels[channel.id] = channel
         }
         for member in teamMembers { members[member.channelId] = member }
+        agentReader?.revalidate()
         categories[teamId] = teamCategories.sorted
         loadedTeams.insert(teamId)
         var needed: Set<String> = myId.isEmpty ? [] : [myId]
@@ -1254,6 +1258,7 @@ public final class ServerSession {
 
     func removePost(_ postId: String, fallback: Post? = nil) {
         guard !deletedPostIds.contains(postId), let post = posts[postId] ?? fallback else { return }
+        agentReader?.remove(postId)
         deletedPostIds.insert(postId)
         posts[postId] = nil
         timelines[post.channelId]?.postIds.removeAll { $0 == postId }
@@ -1297,6 +1302,7 @@ public final class ServerSession {
     }
 
     func removeChannelMembership(_ channelId: String) {
+        if agentReader?.channels.contains(channelId) == true { agentReader?.revoke() }
         ephemeralPosts.removeAll { $0.channelId == channelId }
         members[channelId] = nil
         timelines[channelId] = nil

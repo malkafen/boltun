@@ -97,6 +97,38 @@ or [benchmark scripts](scripts/bench/run.sh).
 - Mark messages as important or urgent. If your server allows it, you can request acknowledgements, see who responded and enable persistent notifications for urgent messages.
 - On servers with burn-on-read enabled, send messages that disappear after a countdown. The countdown starts when the recipient reveals the message. If burn on read becomes unavailable, Boltun blocks the send. Use **Restore** in an empty composer to retry a failed disappearing message separately from a new draft.
 
+### Read-only agent access
+
+Open **Settings → Agent Access**, choose a connected server, select individual channels and click
+**Start & Copy Link**. Paste the entire private link into a trusted agent that can reach the Mac.
+The link includes a temporary key after `#` and opens instructions for using MCP or plain HTTP.
+Anyone with the link can read the selected messages until you click **Stop**, quit Boltun, sign out
+or the link expires. Sharing starts off and expires after 15 minutes, 1 hour (default) or 8 hours.
+
+| Mode | What the agent can read |
+| --- | --- |
+| New messages only (default) | Text received live after sharing starts. |
+| Triggered messages only | New text matching your direct @mention or any comma-separated phrase, ignoring case. |
+| Channel history | Earlier and current messages, threads, literal text search, direct mentions and messages since the last channel view. |
+
+Direct and group messages stay hidden unless you show them and select each conversation.
+Boltun excludes disappearing messages, system posts and attachments. Reading through the agent
+leaves your channel selection and read position alone. The Mattermost session token stays on the Mac.
+Only share content you can disclose to the agent and its provider.
+
+**Network.** Keep `127.0.0.1` and port `18765` for a local agent. For a remote agent, use an SSH
+tunnel with the same loopback port on both ends. You can also bind to a specific IPv4 address
+on the Mac and confirm access on a trusted network. HTTP carries the key and messages in clear
+text on that network. Never expose the port to the internet. Port `0` selects a free port.
+
+**Agent setup.** Fetch `/instructions` without the fragment. Use the fragment as a bearer token
+on the same host and port at `/mcp` (Streamable HTTP). Start with `tools/list` after initialization.
+In live modes the agent can call `wait_for_messages` with a cursor to wait up to 20 seconds.
+Boltun does not launch an agent. Keep it connected for monitoring. The feed keeps the latest
+200 matching posts in memory, drops edited and deleted posts and reports overflow with `gap`.
+Messages missed while disconnected are not backfilled. History tools scan 50 posts per page.
+Use a recently returned `thread_id` to read a thread.
+
 Boltun uses a dark theme and focuses on text chat. Audio and video calls are not supported.
 
 ## Install

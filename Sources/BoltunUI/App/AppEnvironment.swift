@@ -138,6 +138,7 @@ public final class AppEnvironment: AutomationHost {
     }
 
     public func shutdown() {
+        router.agentAccess.stop()
         router.workspaces.closePreviews()
         model.stopAll()
     }
