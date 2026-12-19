@@ -215,6 +215,8 @@ struct MainSnapshotTests {
     }
 
     @Test func components() async {
+        let workspace = Fixture.workspace()
+        workspace.downloading.insert("f")
         let tiles: [ServerTileModel] = [
             ServerTileModel(id: UUID(), name: "A", initials: "A", index: 0, selected: true, unread: true, mentions: 120, hint: .none),
             ServerTileModel(id: UUID(), name: "B", initials: "B", index: 1, selected: false, unread: true, mentions: 0, hint: .connecting),
@@ -234,8 +236,8 @@ struct MainSnapshotTests {
                 CountBadge(count: 7)
                 Banner(style: .warning, text: "Warning banner", actionTitle: "Act", action: {})
                 Banner(style: .error, text: "Error banner", onDismiss: {})
-                FileChip(file: FileInfo(id: "f", name: "archive.zip", extension: "zip", size: 2048), isDownloading: true) {}
-                UploadChip(upload: PendingUpload(filename: "x.png", size: 10, state: .failed)) {}
+                FileChip(file: FileInfo(id: "f", name: "archive.zip", extension: "zip", size: 2048), workspace: workspace)
+                UploadChip(upload: PendingUpload(filename: "x.png", size: 10, state: .failed), onPreview: { _ in }) {}
                 IconButton(systemName: "star", help: "Star") {}
                 HiddenShortcut(key: "k", modifiers: .command) {}
                 TypingIndicator(names: ["alice"])

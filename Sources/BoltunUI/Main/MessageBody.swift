@@ -84,14 +84,54 @@ struct BlockView: View {
         case .thematicBreak:
             Rectangle().fill(Theme.border).frame(height: 1).padding(.vertical, 4)
         case .image(let url, let alt):
-            RemoteImage(url: loadsMessageImages ? url : nil, client: client, maxPixel: 900, contentMode: .fit) {
-                RoundedRectangle(cornerRadius: 6).fill(Theme.codeBackground).frame(width: 160, height: 100)
-                    .overlay(Image(systemName: "photo").foregroundStyle(Theme.textSecondary))
-            }
-            .frame(maxWidth: 420, maxHeight: 320, alignment: .leading)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .help(alt)
+            MarkdownImage(url: url, alt: alt, client: client, enabled: loadsMessageImages)
+                .id(url)
         }
+    }
+}
+
+struct MarkdownImage: View {
+    let url: URL
+    let alt: String
+    let client: APIClient?
+    let enabled: Bool
+    @State private var expanded = false
+
+    var source: URL? { enabled ? AttachmentSummary.webURL(url.absoluteString) : nil }
+
+    var body: some View {
+        if let source {
+            Button { expanded = true } label: {
+                RemoteImage(url: source, client: client, maxPixel: 900, contentMode: .fit) { placeholder }
+                    .frame(maxWidth: 420, maxHeight: 320, alignment: .leading)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+            }
+            .buttonStyle(.plain)
+            .pointerStyle(.link)
+            .help(alt.isEmpty ? "Preview image" : alt)
+            .accessibilityLabel(alt.isEmpty ? "Preview image" : "Preview image: \(alt)")
+            .sheet(isPresented: $expanded) {
+                VStack(spacing: 12) {
+                    RemoteImage(url: source, client: client, maxPixel: 2000, contentMode: .fit) { placeholder }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    HStack {
+                        Link("Open in Browser", destination: source)
+                        Spacer()
+                        Button("Close") { expanded = false }.keyboardShortcut(.cancelAction)
+                    }
+                }
+                .padding()
+                .frame(width: 660, height: 480)
+                .preferredColorScheme(.dark)
+            }
+        } else {
+            placeholder.help(alt)
+        }
+    }
+
+    var placeholder: some View {
+        RoundedRectangle(cornerRadius: 6).fill(Theme.codeBackground).frame(width: 160, height: 100)
+            .overlay(Image(systemName: "photo").foregroundStyle(Theme.textSecondary))
     }
 }
 

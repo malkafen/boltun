@@ -106,6 +106,10 @@ struct MessageRow: View, Equatable {
 
     var post: Post { model.post }
 
+    var showsAttachments: Bool {
+        !post.isDeleted && !post.isBurnOnReadConcealed(for: workspace.session.myId)
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             gutter
@@ -117,9 +121,13 @@ struct MessageRow: View, Equatable {
                 } else {
                     content
                 }
-                if !post.isDeleted {
+                if showsAttachments {
                     if !post.attachments.isEmpty { AttachmentsView(attachments: post.attachments) }
-                    if !post.metadata.files.isEmpty { FilesView(files: post.metadata.files, workspace: workspace) }
+                    if !post.metadata.files.isEmpty {
+                        FilesView(files: post.metadata.files, workspace: workspace, allowsQuickLook: !post.isBurnOnRead)
+                    }
+                }
+                if !post.isDeleted {
                     if let acknowledgement = model.acknowledgement {
                         AcknowledgementButton(model: acknowledgement, client: workspace.session.client) {
                             Task { await workspace.toggleAcknowledgement(postId: acknowledgement.postId) }
@@ -637,13 +645,14 @@ struct AttachmentsView: View {
                 HStack(alignment: .top, spacing: 10) {
                     RoundedRectangle(cornerRadius: 1.5).fill(summary.color).frame(width: 3)
                     VStack(alignment: .leading, spacing: 3) {
-                        if !summary.pretext.isEmpty { Text(summary.pretext).foregroundStyle(Theme.textSecondary) }
-                        if !summary.title.isEmpty { Text(summary.title).fontWeight(.semibold) }
-                        if !summary.text.isEmpty { Text(summary.text) }
+                        if !summary.pretext.isEmpty { Text(AttachmentSummary.linkedText(summary.pretext)).foregroundStyle(Theme.textSecondary) }
+                        if !summary.author.isEmpty { label(summary.author, url: summary.authorURL) }
+                        if !summary.title.isEmpty { label(summary.title, url: summary.titleURL).fontWeight(.semibold) }
+                        if !summary.text.isEmpty { Text(AttachmentSummary.linkedText(summary.text)) }
                         ForEach(Array(summary.fields.enumerated()), id: \.offset) { _, field in
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(field.0).scaledFont(12, weight: .semibold)
-                                Text(field.1).foregroundStyle(Theme.textPrimary.opacity(0.9))
+                                Text(AttachmentSummary.linkedText(field.1)).foregroundStyle(Theme.textPrimary.opacity(0.9))
                             }
                         }
                     }
@@ -657,18 +666,35 @@ struct AttachmentsView: View {
             }
         }
     }
+
+    @ViewBuilder
+    private func label(_ text: String, url: URL?) -> some View {
+        if let url {
+            Link(text, destination: url)
+                .foregroundStyle(Theme.link)
+                .help(url.absoluteString)
+        } else {
+            Text(text)
+        }
+    }
 }
 
 struct AttachmentSummary {
     var pretext: String
+    var author: String
+    var authorURL: URL?
     var title: String
+    var titleURL: URL?
     var text: String
     var fields: [(String, String)]
     var color: Color
 
     init(_ value: JSONValue) {
         pretext = value["pretext"]?.stringValue ?? ""
+        author = value["author_name"]?.stringValue ?? ""
+        authorURL = Self.webURL(value["author_link"]?.stringValue)
         title = value["title"]?.stringValue ?? ""
+        titleURL = Self.webURL(value["title_link"]?.stringValue)
         let body = value["text"]?.stringValue ?? ""
         text = body.isEmpty ? (title.isEmpty && pretext.isEmpty ? (value["fallback"]?.stringValue ?? "") : "") : body
         fields = (value["fields"]?.arrayValue ?? []).compactMap { field in
@@ -676,6 +702,28 @@ struct AttachmentSummary {
             return (title, field["value"]?.stringValue ?? "")
         }
         color = Self.color(hex: value["color"]?.stringValue) ?? Theme.quoteBar
+    }
+
+    static func webURL(_ raw: String?) -> URL? {
+        guard let raw, let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+              url.user == nil, url.password == nil, DeepLink(url: url)?.isWeb == true else { return nil }
+        return url
+    }
+
+    static func linkedText(_ text: String) -> AttributedString {
+        guard text.contains("://") else { return AttributedString(text) }
+        var result = AttributedString()
+        for block in MessageRenderer.cached(text) {
+            guard case .paragraph(var line) = block else { return AttributedString(text) }
+            let blocked = line.runs.compactMap { run -> Range<AttributedString.Index>? in
+                guard let url = run.link, webURL(url.absoluteString) == nil else { return nil }
+                return run.range
+            }
+            for range in blocked { line[range].link = nil }
+            if !result.characters.isEmpty { result.append(AttributedString("\n\n")) }
+            result.append(line)
+        }
+        return result
     }
 
     static func color(hex: String?) -> Color? {
@@ -695,10 +743,11 @@ struct AttachmentSummary {
 struct FilesView: View {
     let files: [FileInfo]
     let workspace: Workspace
+    var allowsQuickLook = true
 
     var body: some View {
-        let images = files.filter(\.isImage)
-        let others = files.filter { !$0.isImage }
+        let images = ImageGallery.images(files)
+        let others = files.filter { !$0.isImage || $0.kind == .svg }
         VStack(alignment: .leading, spacing: 6) {
             if !images.isEmpty {
                 FlowLayout(spacing: 6) {
@@ -708,9 +757,7 @@ struct FilesView: View {
                 }
             }
             ForEach(others) { file in
-                FileChip(file: file, isDownloading: workspace.downloading.contains(file.id)) {
-                    Task { await workspace.download(file) }
-                }
+                FileChip(file: file, workspace: workspace, allowsQuickLook: allowsQuickLook)
             }
         }
         .padding(.top, 3)
@@ -756,8 +803,8 @@ struct ImageThumbnail: View {
 
 struct FileChip: View {
     let file: FileInfo
-    var isDownloading = false
-    let action: () -> Void
+    let workspace: Workspace
+    var allowsQuickLook = true
 
     static func icon(for file: FileInfo) -> String {
         let ext = file.extension.lowercased()
@@ -769,38 +816,54 @@ struct FileChip: View {
         return "doc"
     }
 
+    func preview() async {
+        guard allowsQuickLook else { return }
+        await workspace.previewChannelFile(file)
+    }
+
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: Self.icon(for: file))
-                    .scaledFont(20)
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 28)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(file.name)
-                        .scaledFont(12.5, weight: .semibold)
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text([file.extension.uppercased(), FileSizeText.text(file.size)].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .scaledFont(11)
-                        .foregroundStyle(Theme.textSecondary)
+        HStack(spacing: 8) {
+            Button {
+                Task { await preview() }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: Self.icon(for: file))
+                        .scaledFont(20)
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 28)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(file.name)
+                            .scaledFont(12.5, weight: .semibold)
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Text([file.extension.uppercased(), FileSizeText.text(file.size)].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .scaledFont(11)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    Spacer(minLength: 8)
                 }
-                Spacer(minLength: 8)
-                if isDownloading {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: "arrow.down.circle").foregroundStyle(Theme.textSecondary)
-                }
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .frame(width: 300)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.04)))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border))
+            .buttonStyle(.plain)
+            .pointerStyle(.link)
+            .disabled(!allowsQuickLook || workspace.preparingPreviews.contains(file.id))
+            .help(allowsQuickLook ? "Preview \(file.name)" : file.name)
+            .accessibilityLabel(allowsQuickLook ? "Preview \(file.name)" : file.name)
+            if workspace.preparingPreviews.contains(file.id) || workspace.downloading.contains(file.id) {
+                ProgressView().controlSize(.small)
+            }
+            IconButton(systemName: "arrow.down.circle", help: "Download \(file.name)") {
+                Task { await workspace.download(file) }
+            }
+            .accessibilityLabel("Download \(file.name)")
+            .disabled(workspace.downloading.contains(file.id))
         }
-        .buttonStyle(.plain)
-        .help("Download \(file.name)")
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .frame(maxWidth: 300)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.04)))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border))
     }
 }
 

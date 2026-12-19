@@ -60,6 +60,7 @@ or [benchmark scripts](scripts/bench/run.sh).
 - Boltun filters command names locally. Arguments stay in the composer until you run the command.
   Private responses appear above the composer. Dismiss the latest one to see earlier responses. Commands do not open links automatically.
 - Read and write Markdown, code blocks, tables, emoji and @mentions. Attach files and open images at full resolution.
+- Click a file in a message or a completed upload in your draft to preview it. Use the download arrow to save a document. Click a Markdown image to enlarge it. Integration cards support web links in author names, titles and text.
 - Click the eye in a channel or thread to preview Markdown. Remote images stay hidden and sending is disabled. Press Esc or click **Back to writing** to resume.
 - Choose **Pin to Channel** from a message menu. Click the pin in the channel header to see pinned messages, jump to a post or reply, or unpin it for everyone.
 - Choose **Forward…** on a message or reply to send its link with an optional comment. For public posts, pick a joined channel in this team or an existing conversation. Private channels, direct messages and group messages stay in the original conversation. Burn-on-read messages cannot be forwarded.

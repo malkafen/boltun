@@ -64,9 +64,9 @@ extension Workspace {
     }
 
     @discardableResult
-    func previewChannelFile(_ file: FileInfo) async -> ChannelFilePreview? {
+    func previewChannelFile(_ file: FileInfo, gallery: [FileInfo]? = nil) async -> ChannelFilePreview? {
         if file.isImage && file.kind != .svg {
-            previewImage(file, in: channelFiles.files)
+            previewImage(file, in: gallery ?? channelFiles.files)
             return .sheet
         }
         let cacheID = session.client.cacheID

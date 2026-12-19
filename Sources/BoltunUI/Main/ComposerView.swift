@@ -52,7 +52,11 @@ struct ComposerView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             ForEach(state.uploads) { upload in
-                                UploadChip(upload: upload) { state.removeUpload(upload.id) }.disabled(state.isPreviewing)
+                                UploadChip(upload: upload, onPreview: { file in
+                                    let files = state.uploads.compactMap(\.fileInfo)
+                                    Task { await workspace.previewChannelFile(file, gallery: files) }
+                                }) { state.removeUpload(upload.id) }
+                                .disabled(state.isPreviewing)
                             }
                         }
                     }
@@ -191,9 +195,32 @@ private struct EphemeralReplyView: View {
 
 struct UploadChip: View {
     let upload: PendingUpload
+    let onPreview: (FileInfo) -> Void
     let onRemove: () -> Void
 
     var body: some View {
+        HStack(spacing: 8) {
+            if let file = upload.fileInfo {
+                Button { onPreview(file) } label: { details }
+                    .buttonStyle(.plain)
+                    .pointerStyle(.link)
+                    .help("Preview \(upload.filename)")
+            } else {
+                details
+            }
+            Button(action: onRemove) {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.textSecondary)
+            }
+            .buttonStyle(.plain)
+            .help("Remove")
+        }
+        .foregroundStyle(Theme.textPrimary)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
+    }
+
+    private var details: some View {
         HStack(spacing: 8) {
             Group {
                 switch upload.state {
@@ -210,16 +237,8 @@ struct UploadChip: View {
                     .foregroundStyle(upload.state == .failed ? Theme.mention : Theme.textSecondary)
             }
             .frame(maxWidth: 160, alignment: .leading)
-            Button(action: onRemove) {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.textSecondary)
-            }
-            .buttonStyle(.plain)
-            .help("Remove")
         }
-        .foregroundStyle(Theme.textPrimary)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
+        .contentShape(Rectangle())
     }
 }
 
