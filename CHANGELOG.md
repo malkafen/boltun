@@ -14,6 +14,7 @@ This changelog lists user-visible changes in Boltun. It follows
 - Save messages for later across teams and browse pinned messages in a channel.
 - Open profiles, links and attachments directly from pinned messages, saved messages and search results.
 - Restore unsent text drafts in channels, direct messages and threads after restarting Boltun.
+- Preview files in posts and drafts, enlarge Markdown images and follow web links in integration cards.
 - Preview Markdown, quote a message and forward a link with an optional comment.
 - Jump from message timestamps, open pinned and saved lists from message labels, and copy code blocks.
 - Type `/` to browse and run commands from the current Mattermost server.
