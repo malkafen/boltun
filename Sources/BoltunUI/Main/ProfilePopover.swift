@@ -8,6 +8,8 @@ struct ProfileAnchor: Hashable, Sendable {
         case thread
         case search
         case members
+        case pinned
+        case saved
     }
 
     enum Kind: String, Sendable {

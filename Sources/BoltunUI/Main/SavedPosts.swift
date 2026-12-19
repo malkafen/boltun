@@ -91,11 +91,7 @@ struct SavedPostsPane: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(posts) { post in
-                            HStack(alignment: .top, spacing: 0) {
-                                SearchResultRow(workspace: workspace, post: post)
-                                SavePostButton(session: session, postId: post.id)
-                                    .padding([.top, .trailing], 6)
-                            }
+                            SearchResultRow(workspace: workspace, post: post)
                         }
                         if model.isLoading {
                             ProgressView().controlSize(.small).padding()

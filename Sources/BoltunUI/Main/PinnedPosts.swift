@@ -51,7 +51,7 @@ struct PinnedPostsPopover: View {
                         ScrollView {
                             LazyVStack(spacing: 0) {
                                 ForEach(posts) { post in
-                                    PinnedPostRow(workspace: workspace, post: post, close: close)
+                                    SearchResultRow(workspace: workspace, post: post, closePins: close)
                                 }
                             }
                         }
@@ -72,54 +72,5 @@ struct PinnedPostsPopover: View {
                 if !APIError.isCancellation(error) { errorMessage = APIError.wrap(error).localizedDescription }
             }
         }
-    }
-}
-
-struct PinnedPostRow: View {
-    let workspace: Workspace
-    let post: Post
-    let close: () -> Void
-    @State private var hovering = false
-
-    static func preview(_ post: Post) -> String {
-        if post.isBurnOnRead { return "Burn-on-read message" }
-        let text = TimelineBuilder.snippet(post.message, limit: 200)
-        if !text.isEmpty { return text }
-        return post.metadata.files.first?.name ?? (post.fileIds.isEmpty ? "Attachment" : "File")
-    }
-
-    var body: some View {
-        let session = workspace.session
-        HStack(spacing: 8) {
-            Button {
-                close()
-                Task { await workspace.highlight(postId: post.id, fallbackToThread: true) }
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(session.displayName(for: post)).scaledFont(13, weight: .semibold).lineLimit(1)
-                        if post.isReply { Image(systemName: "arrowshape.turn.up.left").accessibilityLabel("Reply") }
-                        Spacer()
-                        Text(TimeFormatting.short(post.createAt.mattermostDate, now: workspace.now(), calendar: workspace.calendar))
-                            .scaledFont(11).foregroundStyle(Theme.textSecondary)
-                    }
-                    Text(Self.preview(post)).scaledFont(13).lineLimit(3).multilineTextAlignment(.leading)
-                }
-                .foregroundStyle(Theme.textPrimary)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Jump to message")
-            IconButton(systemName: "pin.slash", help: "Unpin from Channel") {
-                Task { await session.setPinned(postId: post.id, pinned: false) }
-            }
-            .accessibilityLabel("Unpin from Channel")
-            .disabled(session.pendingPins.contains(post.id))
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(hovering ? Theme.hover : .clear)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator).frame(height: 1) }
-        .onHover { hovering = $0 }
     }
 }

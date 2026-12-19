@@ -144,56 +144,182 @@ struct SearchPane: View {
 struct SearchResultRow: View {
     let workspace: Workspace
     let post: Post
+    var closePins: (() -> Void)?
     @State private var hovering = false
+
+    func anchor(_ kind: ProfileAnchor.Kind) -> ProfileAnchor {
+        let surface: ProfileAnchor.Surface = closePins != nil ? .pinned : workspace.rightPane == .savedPosts ? .saved : .search
+        return ProfileAnchor(surface: surface, kind: kind, id: post.id)
+    }
+
+    var previewBlocks: [MessageBlock] {
+        if post.isBurnOnRead { return [.paragraph(AttributedString("Burn-on-read message"))] }
+        if post.isDeleted { return [.paragraph(AttributedString("Message deleted"))] }
+        let blocks = workspace.renderCache.blocks(for: post, context: workspace.markupContext())
+        if blocks.isEmpty && attachments.isEmpty { return [.paragraph(AttributedString(post.fileIds.isEmpty ? "Attachment" : "File"))] }
+        guard closePins != nil, !blocks.isEmpty else { return blocks }
+        return [.paragraph(Self.compactText(blocks))]
+    }
+
+    var attachments: [FileInfo] {
+        post.isBurnOnRead || post.isDeleted ? [] : post.metadata.files.filter { !$0.id.isEmpty }
+    }
+
+    static func compactText(_ blocks: [MessageBlock]) -> AttributedString {
+        var result = AttributedString()
+        func append(_ text: AttributedString) {
+            guard !text.characters.isEmpty, result.characters.count <= 200 else { return }
+            if !result.characters.isEmpty { result.append(AttributedString(" ")) }
+            let end = text.characters.index(text.startIndex, offsetBy: 201 - result.characters.count, limitedBy: text.endIndex) ?? text.endIndex
+            result.append(AttributedString(text[..<end]))
+        }
+        func visit(_ blocks: [MessageBlock]) {
+            for block in blocks {
+                if result.characters.count > 200 { break }
+                switch block {
+                case .paragraph(let text), .heading(_, let text):
+                    append(text)
+                case .quote(let children):
+                    visit(children)
+                case .list(_, _, let items):
+                    for item in items { visit(item) }
+                case .table(let header, let rows):
+                    for cell in header { append(cell) }
+                    for row in rows { for cell in row { append(cell) } }
+                case .image(let url, let alt):
+                    var text = AttributedString(alt.isEmpty ? url.lastPathComponent : alt)
+                    if let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" { text.link = url }
+                    append(text)
+                case .code(_, let code):
+                    append(AttributedString(code))
+                case .thematicBreak:
+                    break
+                }
+            }
+        }
+        visit(blocks)
+        if result.characters.count > 200 {
+            let end = result.characters.index(result.startIndex, offsetBy: 200)
+            result = AttributedString(result[..<end]) + AttributedString("…")
+        }
+        return result
+    }
 
     var body: some View {
         let session = workspace.session
-        let channel = session.channels[post.channelId]
-        let blocks = workspace.renderCache.blocks(for: post, context: workspace.markupContext())
         let request = workspace.profileRequest(for: post)
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
-                if let channel { ChannelGlyph(channel: channel, session: session, size: 10) }
-                Text(channel.map { session.displayName(channel: $0) } ?? "Unknown channel")
-                    .scaledFont(11, weight: .semibold)
-                    .foregroundStyle(Theme.textSecondary)
-                Spacer()
-                Text(TimeFormatting.short(post.createAt.mattermostDate, now: workspace.now(), calendar: workspace.calendar))
-                    .scaledFont(11)
-                    .foregroundStyle(Theme.textSecondary)
-            }
+        let name = session.displayName(for: post)
+        VStack(alignment: .leading, spacing: 4) {
+            header
             HStack(alignment: .top, spacing: 8) {
                 profileTrigger(.avatar, request: request) {
-                    Avatar(url: session.client.profileImageURL(userId: post.userId, lastPictureUpdate: session.users[post.userId]?.lastPictureUpdate ?? 0), client: session.client, name: session.displayName(for: post), size: 28, status: post.overrideUsername == nil ? session.statuses[post.userId] : nil, statusRing: hovering ? Theme.hover : Theme.content)
+                    Avatar(url: request.flatMap { workspace.profileAvatarURL(for: $0) },
+                           client: session.client, name: name, size: 28,
+                           status: request?.hideStatus == false ? session.statuses[post.userId] : nil,
+                           statusRing: hovering ? Theme.hover : Theme.content)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     profileTrigger(.name, request: request) {
-                        Text(session.displayName(for: post)).scaledFont(13, weight: .semibold).foregroundStyle(Theme.textPrimary)
+                        Text(name).scaledFont(13, weight: .semibold).foregroundStyle(Theme.textPrimary).lineLimit(1)
                     }
-                    if blocks.isEmpty, let filename = post.metadata.files.first?.name {
-                        Label(filename, systemImage: "paperclip").scaledFont(12).lineLimit(1)
+                    message
+                    ForEach(attachments) { file in
+                        Button {
+                            Task { await preview(file) }
+                        } label: {
+                            Label(file.name, systemImage: "paperclip")
+                                .scaledFont(12).foregroundStyle(Theme.link).lineLimit(1).truncationMode(.middle)
+                        }
+                        .buttonStyle(.plain)
+                        .pointerStyle(.link)
+                        .help("Preview \(file.name)")
                     }
-                    MessageBody(blocks: blocks, client: session.client)
-                        .lineLimit(6)
-                        .mentionProfiles(workspace: workspace, anchor: ProfileAnchor(surface: .search, kind: .mention, id: post.id), channelId: post.channelId)
                 }
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(hovering ? Theme.hover : .clear)
+        .background {
+            (hovering ? Theme.hover : Color.clear)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: jump)
+        }
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.separator).frame(height: 1) }
-        .contentShape(Rectangle())
-        .onTapGesture { Task { await workspace.jump(to: post) } }
         .onHover { hovering = $0 }
-        .accessibilityAddTraits(.isButton)
+        .contextMenu {
+            Button("Jump to Message", action: jump)
+            if session.canSavePost(post) {
+                if !post.message.isEmpty { Button("Copy Text") { workspace.copyText(post) } }
+                Button("Copy Link") { workspace.copyLink(post) }
+            }
+        }
+    }
+
+    private var header: some View {
+        let session = workspace.session
+        let channel = session.channels[post.channelId]
+        return HStack(spacing: 4) {
+            Button(action: jump) {
+                HStack(spacing: 4) {
+                    if let channel { ChannelGlyph(channel: channel, session: session, size: 10) }
+                    Text(channel.map { session.displayName(channel: $0) } ?? "Unknown channel")
+                        .scaledFont(11, weight: .semibold)
+                        .lineLimit(1)
+                    if post.isReply { Image(systemName: "arrowshape.turn.up.left").accessibilityLabel("Reply") }
+                    Spacer(minLength: 0)
+                    Text(TimeFormatting.short(post.createAt.mattermostDate, now: workspace.now(), calendar: workspace.calendar))
+                        .scaledFont(11)
+                    Text("Jump").scaledFont(11, weight: .medium).foregroundStyle(Theme.link)
+                }
+                .foregroundStyle(Theme.textSecondary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .pointerStyle(.link)
+            .help("Jump to message")
+            if session.posts[post.id] != nil, session.canSavePost(post) {
+                SavePostButton(session: session, postId: post.id)
+            }
+            if closePins != nil {
+                IconButton(systemName: "pin.slash", help: "Unpin from Channel") {
+                    Task { await session.setPinned(postId: post.id, pinned: false) }
+                }
+                .accessibilityLabel("Unpin from Channel")
+                .disabled(session.pendingPins.contains(post.id))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var message: some View {
+        let blocks = previewBlocks
+        let content = MessageBody(blocks: blocks, client: workspace.session.client)
+            .lineLimit(closePins == nil ? 6 : 3)
+        if blocks.count == 1, case .paragraph(let text) = blocks[0], !text.runs.contains(where: { $0.link != nil }) {
+            content.onTapGesture(perform: jump)
+        } else {
+            content.mentionProfiles(workspace: workspace, anchor: anchor(.mention), channelId: post.channelId)
+        }
+    }
+
+    func preview(_ file: FileInfo) async {
+        let files = attachments
+        guard files.contains(file) else { return }
+        closePins?()
+        await workspace.previewChannelFile(file, gallery: files)
+    }
+
+    func jump() {
+        closePins?()
+        Task { await workspace.jump(to: post) }
     }
 
     @ViewBuilder
     func profileTrigger<Label: View>(_ kind: ProfileAnchor.Kind, request: ProfilePopoverRequest?, @ViewBuilder label: @escaping () -> Label) -> some View {
         if let request {
-            ProfilePopoverTrigger(workspace: workspace, anchor: ProfileAnchor(surface: .search, kind: kind, id: post.id), request: request, arrowEdge: .leading, label: label)
+            ProfilePopoverTrigger(workspace: workspace, anchor: anchor(kind), request: request, arrowEdge: .leading, label: label)
+                .accessibilityLabel("View profile for \(workspace.session.displayName(for: post))")
         } else {
             label()
         }
