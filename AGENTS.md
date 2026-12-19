@@ -6,13 +6,31 @@ Mattermost REST API v4 and WebSocket directly; there is no web view.
 
 ## Rules
 
-- Everything in the repository is in English: code, identifiers, docs, commit messages, PRs.
+- **English only** for code, identifiers, docs, commit messages, PRs and releases.
 - No comments in source code. Make the code self-explanatory with naming and small functions.
 - Swift 6 language mode, strict concurrency. UI state is `@MainActor`.
 - Dark appearance only (`.preferredColorScheme(.dark)` / `NSAppearance(named: .darkAqua)`).
 - Maximize test coverage. Every new type or behavior gets tests (Swift Testing: `import Testing`, `@Test`, `#expect`).
 - Prefer performance and low resource use: lazy lists, no polling, cache images, avoid needless re-rendering.
 - Audio/video calls are out of scope.
+
+## Contributing
+
+- **Short, clear errors.** Tell the user what failed and how to fix it in one line when possible.
+  Keep detailed troubleshooting in the docs.
+- **One topic per PR.** Branch from `main`, keep the diff small and merge only after CI passes.
+  Never push directly to `main`.
+- **Docs and changelog in the same PR.** For every user-visible change, update `README.md` or the
+  relevant page in `docs/` and add a short entry under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md).
+  Refresh the screenshots in `docs/screenshots/` when the main screens change.
+- **Check the diff for private data.** Use sample accounts and example addresses. Keep real server
+  names, credentials, messages and personal data out of code, logs and screenshots.
+- **Before a PR**, run the build, tests and coverage checks below on macOS. For packaging changes,
+  also run `scripts/build-app.sh` followed by `scripts/test-install.sh`.
+- **Group changes into releases.** At release time, move the unreleased entries into a dated
+  version section and update the comparison links. A `vX.Y.Z` tag on `main` triggers the
+  [release workflow](.github/workflows/release.yml). Check that the Apple Silicon ZIP and its
+  SHA-256 checksum are downloadable and match.
 
 ## Layout
 
