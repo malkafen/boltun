@@ -38,16 +38,8 @@ struct PostPriorityBadge: View {
 
 struct AcknowledgementButton: View {
     let model: AcknowledgementRowModel
-    let client: APIClient?
+    let onShowPeople: () -> Void
     let onToggle: () -> Void
-    @State private var popoverShown = false
-
-    init(model: AcknowledgementRowModel, client: APIClient?, popoverShown: Bool = false, onToggle: @escaping () -> Void) {
-        self.model = model
-        self.client = client
-        self.onToggle = onToggle
-        _popoverShown = State(initialValue: popoverShown)
-    }
 
     var tint: Color { model.acknowledgedByMe ? Theme.acknowledged : Theme.textSecondary }
 
@@ -70,7 +62,7 @@ struct AcknowledgementButton: View {
             .pointerStyle(model.canToggle ? .link : .default)
             .help(model.helpText)
             if model.count > 0 {
-                Button { popoverShown = true } label: {
+                Button(action: onShowPeople) {
                     Image(systemName: "person.2")
                         .scaledFont(10.5, weight: .medium)
                         .foregroundStyle(Theme.textSecondary)
@@ -80,9 +72,7 @@ struct AcknowledgementButton: View {
                 .buttonStyle(.plain)
                 .pointerStyle(.link)
                 .help(AcknowledgementText.authorHelp(count: model.count))
-                .popover(isPresented: $popoverShown, arrowEdge: .top) {
-                    AcknowledgementPopover(model: model, client: client)
-                }
+                .accessibilityLabel(AcknowledgementText.popoverTitle(count: model.count))
             }
         }
         .padding(.top, 3)
@@ -92,6 +82,7 @@ struct AcknowledgementButton: View {
 struct AcknowledgementPopover: View {
     let model: AcknowledgementRowModel
     let client: APIClient?
+    let onSelect: (AcknowledgementPerson) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -103,20 +94,26 @@ struct AcknowledgementPopover: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(model.people) { person in
-                        HStack(spacing: 10) {
-                            Avatar(url: person.avatarURL, client: client, name: person.name, size: 24)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(AcknowledgementText.name(person))
-                                    .scaledFont(12.5, weight: .medium)
-                                    .foregroundStyle(Theme.textPrimary)
-                                Text(person.timeText)
-                                    .scaledFont(11)
-                                    .foregroundStyle(Theme.textSecondary)
+                        Button { onSelect(person) } label: {
+                            HStack(spacing: 10) {
+                                Avatar(url: person.avatarURL, client: client, name: person.name, size: 24)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(AcknowledgementText.name(person))
+                                        .scaledFont(12.5, weight: .medium)
+                                        .foregroundStyle(Theme.textPrimary)
+                                    Text(person.timeText)
+                                        .scaledFont(11)
+                                        .foregroundStyle(Theme.textSecondary)
+                                }
+                                Spacer(minLength: 0)
                             }
-                            Spacer(minLength: 0)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 5)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 5)
+                        .buttonStyle(.plain)
+                        .pointerStyle(.link)
+                        .help(ReactionText.viewProfile(person.name))
                     }
                 }
             }

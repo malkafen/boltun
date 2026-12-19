@@ -16,6 +16,7 @@ This changelog lists user-visible changes in Boltun. It follows
 - View the edit history of your own messages and set reminders for posts and replies.
 - Open profiles from direct message headers and introductions. Click conversation titles for options, descriptions for details and muted bells to unmute.
 - Mark a channel message as unread and sync the read position across devices.
+- Open profiles from thread participant avatars, reaction lists and acknowledgements.
 
 ### Changed
 

@@ -18,6 +18,8 @@ struct ProfileAnchor: Hashable, Sendable {
         case mention
         case member
         case reaction
+        case acknowledgement
+        case participant
     }
 
     var surface: Surface

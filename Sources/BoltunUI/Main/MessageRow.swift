@@ -84,6 +84,7 @@ struct MessageRow: View, Equatable {
     @State private var hovering: Bool
     @State private var pickerShown = false
     @State private var allReactionsShown = false
+    @State private var acknowledgementsShown = false
     @State private var choosingReminder = false
     @State private var reminderConfirmation: Date?
     @State private var allReactionsTab = ReactionTab.all
@@ -121,9 +122,12 @@ struct MessageRow: View, Equatable {
                     if !post.attachments.isEmpty { AttachmentsView(attachments: post.attachments) }
                     if !post.metadata.files.isEmpty { FilesView(files: post.metadata.files, workspace: workspace) }
                     if let acknowledgement = model.acknowledgement {
-                        AcknowledgementButton(model: acknowledgement, client: workspace.session.client) {
+                        AcknowledgementButton(model: acknowledgement, onShowPeople: { acknowledgementsShown = true }) {
                             Task { await workspace.toggleAcknowledgement(postId: acknowledgement.postId) }
                         }
+                        .modifier(PostPeoplePopover(workspace: workspace, anchor: acknowledgementProfileAnchor, showingList: $acknowledgementsShown) {
+                            AcknowledgementPopover(model: acknowledgement, client: workspace.session.client, onSelect: showAcknowledgementProfile)
+                        })
                     }
                     if let date = reminderConfirmation {
                         let time = TimeFormatting.format(date, "MMM d, yyyy 'at' h:mm a z", calendar: workspace.reminderCalendar)
@@ -138,9 +142,13 @@ struct MessageRow: View, Equatable {
                     if !model.reactions.isEmpty { reactions }
                     if !inThread {
                         if let thread = model.thread {
-                            ThreadSummaryButton(summary: thread, client: workspace.session.client, following: model.following, onToggleFollow: toggleFollow) {
+                            ThreadSummaryButton(
+                                summary: thread, client: workspace.session.client, following: model.following,
+                                onToggleFollow: toggleFollow, onSelectParticipant: showParticipantProfile
+                            ) {
                                 open(thread: post.id)
                             }
+                            .background { MentionPopoverAnchor(workspace: workspace, anchor: participantProfileAnchor) }
                         } else if model.replyCount > 0 {
                             replyButton
                         }
@@ -312,10 +320,9 @@ struct MessageRow: View, Equatable {
             .buttonStyle(.plain)
             .help("Add reaction")
         }
-        .background { MentionPopoverAnchor(workspace: workspace, anchor: reactionProfileAnchor) }
-        .popover(isPresented: $allReactionsShown, arrowEdge: .top) {
-            AllReactionsView(reactions: model.reactions, client: workspace.session.client, selection: allReactionsTab)
-        }
+        .modifier(PostPeoplePopover(workspace: workspace, anchor: reactionProfileAnchor, showingList: $allReactionsShown) {
+            AllReactionsView(reactions: model.reactions, client: workspace.session.client, selection: allReactionsTab, onSelect: showReactorProfile)
+        })
         .padding(.top, 3)
     }
 
@@ -323,7 +330,25 @@ struct MessageRow: View, Equatable {
         ProfileAnchor(surface: profileSurface, kind: .reaction, id: post.id)
     }
 
+    var acknowledgementProfileAnchor: ProfileAnchor {
+        ProfileAnchor(surface: profileSurface, kind: .acknowledgement, id: post.id)
+    }
+
+    var participantProfileAnchor: ProfileAnchor {
+        ProfileAnchor(surface: profileSurface, kind: .participant, id: post.id)
+    }
+
+    func showParticipantProfile(_ participant: ThreadParticipant) {
+        workspace.showProfile(ProfilePopoverRequest(userId: participant.id, channelId: post.channelId), anchor: participantProfileAnchor)
+    }
+
+    func showAcknowledgementProfile(_ person: AcknowledgementPerson) {
+        acknowledgementsShown = false
+        workspace.showProfile(ProfilePopoverRequest(userId: person.id, channelId: post.channelId), anchor: acknowledgementProfileAnchor)
+    }
+
     func showReactorProfile(_ person: ReactionPerson) {
+        allReactionsShown = false
         workspace.showProfile(ProfilePopoverRequest(userId: person.id, channelId: post.channelId), anchor: reactionProfileAnchor)
     }
 
@@ -453,28 +478,59 @@ struct MessageRow: View, Equatable {
     }
 }
 
+struct PostPeoplePopover<People: View>: ViewModifier {
+    let workspace: Workspace
+    let anchor: ProfileAnchor
+    @Binding var showingList: Bool
+    @ViewBuilder let people: () -> People
+
+    var isPresented: Binding<Bool> {
+        let profile = workspace.profileBinding(for: anchor)
+        return Binding(
+            get: { showingList || profile.wrappedValue },
+            set: { shown in
+                guard !shown else { return }
+                showingList = false
+                profile.wrappedValue = false
+            }
+        )
+    }
+
+    func body(content: Content) -> some View {
+        content.popover(isPresented: isPresented, arrowEdge: .top) {
+            if let presentation = workspace.profilePopover, presentation.anchor == anchor {
+                ProfilePopoverView(workspace: workspace, request: presentation.request)
+            } else {
+                people()
+            }
+        }
+    }
+}
+
 struct ThreadSummaryButton: View {
     let summary: ThreadSummary
     let client: APIClient?
     var following: Bool?
     var onToggleFollow: () -> Void = {}
+    let onSelectParticipant: (ThreadParticipant) -> Void
     let action: () -> Void
     @State private var hovering: Bool
 
-    init(summary: ThreadSummary, client: APIClient?, following: Bool? = nil, onToggleFollow: @escaping () -> Void = {}, hovering: Bool = false, action: @escaping () -> Void) {
+    init(summary: ThreadSummary, client: APIClient?, following: Bool? = nil, onToggleFollow: @escaping () -> Void = {}, onSelectParticipant: @escaping (ThreadParticipant) -> Void, hovering: Bool = false, action: @escaping () -> Void) {
         self.summary = summary
         self.client = client
         self.following = following
         self.onToggleFollow = onToggleFollow
+        self.onSelectParticipant = onSelectParticipant
         self.action = action
         _hovering = State(initialValue: hovering)
     }
 
     var body: some View {
         HStack(spacing: 10) {
+            if !summary.participants.isEmpty { participants }
             Button(action: action) {
                 HStack(spacing: 4) {
-                    participants
                     Text(summary.replyText)
                         .scaledFont(12.5, weight: .semibold)
                         .foregroundStyle(Theme.link)
@@ -508,12 +564,17 @@ struct ThreadSummaryButton: View {
     var participants: some View {
         HStack(spacing: -6) {
             ForEach(summary.participants) { participant in
-                Avatar(url: participant.avatarURL, client: client, name: participant.name, size: 20)
-                    .overlay(Circle().strokeBorder(Theme.content, lineWidth: 1.5))
-                    .help(participant.name)
+                Button { onSelectParticipant(participant) } label: {
+                    Avatar(url: participant.avatarURL, client: client, name: participant.name, size: 20)
+                        .overlay(Circle().strokeBorder(Theme.content, lineWidth: 1.5))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .pointerStyle(.link)
+                .help(ReactionText.viewProfile(participant.name))
+                .accessibilityLabel(ReactionText.viewProfile(participant.name))
             }
         }
-        .padding(.trailing, 4)
     }
 }
 

@@ -27,7 +27,7 @@ struct ReactionChip: View {
         .hoverCard(value: reaction, interactive: true) {
             ReactorsCard(reaction: reaction, client: client, onSelectPerson: selectPerson, onViewAll: viewAll)
         }
-        .contextMenu { ReactionMenu(reaction: reaction, onViewAll: viewAll, action: action) }
+        .contextMenu { ReactionMenu(reaction: reaction, onViewAll: viewAll, onSelectPerson: selectPerson, action: action) }
         .accessibilityLabel(reaction.tooltip)
     }
 
@@ -53,6 +53,7 @@ struct ReactionChip: View {
 struct ReactionMenu: View {
     let reaction: ReactionChipModel
     var onViewAll: (() -> Void)?
+    var onSelectPerson: ((ReactionPerson) -> Void)?
     let action: () -> Void
 
     var body: some View {
@@ -63,7 +64,11 @@ struct ReactionMenu: View {
         Divider()
         Section(ReactionText.reactedWith(reaction.emojiName)) {
             ForEach(reaction.people) { person in
-                Text(person.displayName)
+                if let onSelectPerson {
+                    Button(person.displayName) { onSelectPerson(person) }
+                } else {
+                    Text(person.displayName)
+                }
             }
         }
     }
@@ -214,11 +219,13 @@ struct AllReactionsView: View {
 
     let reactions: [ReactionChipModel]
     let client: APIClient?
+    let onSelect: ((ReactionPerson) -> Void)?
     @State private var selection: ReactionTab
 
-    init(reactions: [ReactionChipModel], client: APIClient?, selection: ReactionTab = .all) {
+    init(reactions: [ReactionChipModel], client: APIClient?, selection: ReactionTab = .all, onSelect: ((ReactionPerson) -> Void)? = nil) {
         self.reactions = reactions
         self.client = client
+        self.onSelect = onSelect
         _selection = State(initialValue: selection)
     }
 
@@ -232,7 +239,8 @@ struct AllReactionsView: View {
             ReactorList(
                 entries: tab == .all ? everyone : breakdown.entries(for: tab),
                 client: client,
-                visibleRows: ReactorListLayout.visibleRows(count: everyone.count, limit: Self.maxVisibleRows)
+                visibleRows: ReactorListLayout.visibleRows(count: everyone.count, limit: Self.maxVisibleRows),
+                onSelect: onSelect
             )
             .id(tab)
             .padding(.vertical, 6)
