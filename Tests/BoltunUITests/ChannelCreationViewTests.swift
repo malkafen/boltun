@@ -4,6 +4,29 @@ import Testing
 @testable import BoltunUI
 
 @MainActor @Suite struct ChannelCreationViewTests {
+    @Test func browseRowOpensJoinedChannelsAndOnlyExpandsUnjoinedChannels() async {
+        let channel = Fixture.channels()[0]
+        var expandedId: String?
+        let binding = Binding<String?>(get: { expandedId }, set: { expandedId = $0 })
+        var opened = 0
+        var joined = 0
+        let row = BrowseChannelRow(channel: channel, joined: false, expandedId: binding, view: { opened += 1 }, join: { joined += 1 })
+        row.select()
+        #expect(row.expanded)
+        #expect(expandedId == channel.id)
+        let image = await MainSnapshot.render(row.padding().background(Theme.content), size: CGSize(width: 440, height: 120))
+        #expect(MainSnapshot.distinctColors(image, samples: 80) > 3)
+        row.select()
+        #expect(!row.expanded)
+        #expect(opened == 0)
+        #expect(joined == 0)
+        let member = BrowseChannelRow(channel: channel, joined: true, expandedId: binding, view: { opened += 1 }, join: { joined += 1 })
+        member.select()
+        #expect(opened == 1)
+        #expect(!member.expanded)
+        #expect(joined == 0)
+    }
+
     @Test func editableSuggestionResetAndValidation() async throws {
         let session = Fixture.session()
         let model = ChannelCreationModel(team: try #require(session.currentTeam), session: session)
@@ -23,7 +46,7 @@ import Testing
         let workspace = Workspace(session: session, serverURL: Fixture.serverURL)
         let view = BrowseChannelsSheet(workspace: workspace, creation: model)
         let image = await MainSnapshot.render(view, size: CGSize(width: 520, height: 480))
-        #expect(MainSnapshot.distinctColors(image) > 3)
+        #expect(MainSnapshot.distinctColors(image, samples: 80) > 3)
         session.currentTeamId = "t2"
         #expect(!model.canCreate)
         #expect(!(await model.create()))

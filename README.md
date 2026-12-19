@@ -48,6 +48,7 @@ or [benchmark scripts](scripts/bench/run.sh).
 - Connect to multiple Mattermost servers, including self-hosted instances. Each server has its own session and unread badges.
 - Sign in with a password, multi-factor authentication, a personal access token or single sign-on (SSO), depending on your server settings.
 - Open **Browse Channels** and choose **New Channel** to create a public or private channel. Review its URL and add an optional purpose before creating it.
+- Click a row in **Browse Channels** to open a channel you belong to or see its full purpose and URL name before choosing **Join**.
 - Drag teams to reorder them or pin favorites above the divider. Use ⌃⌘1–9 to jump to a team and ⌃⌘↑ or ⌃⌘↓ to cycle through teams.
 - Click the member count in a public or private channel and choose **Add Member**. Search the team, select one person and confirm. Mattermost checks your permissions.
 - Reconnect automatically when your Mac wakes up.
