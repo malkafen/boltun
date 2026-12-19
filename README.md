@@ -133,6 +133,14 @@ Boltun uses a dark theme and focuses on text chat. Audio and video calls are not
 
 ## Install
 
+On an Apple Silicon Mac running macOS 15 or later, install Boltun with Homebrew.
+
+```bash
+brew install --cask malkafen/tap/boltun
+```
+
+For a manual installation, follow these steps.
+
 1. Download the ZIP and its `.sha256` file from the [latest release](https://github.com/malkafen/boltun/releases/latest).
 2. In Terminal, open the folder containing both files and check the download.
 
