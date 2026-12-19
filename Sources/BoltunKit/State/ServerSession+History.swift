@@ -15,6 +15,7 @@ extension ServerSession {
         let recent = Set(recentChannels)
         var keep = pendingPostIds.union(pendingPins).union(pendingReminderPostIds).union(revealingPostIds)
         keep.formUnion(savedPostRequests.keys)
+        keep.formUnion(searchResultIds)
         for thread in threads.values {
             keep.insert(thread.rootId)
             keep.formUnion(thread.postIds)

@@ -210,9 +210,10 @@ extension DebugAutomation {
             await workspace.search()
             return "\(workspace.searchResults.count)"
         case .jump(let index):
-            guard workspace.searchResults.indices.contains(index) else { throw AutomationError.failed("no result \(index)") }
-            await workspace.jump(to: workspace.searchResults[index])
-            return workspace.searchResults[index].id
+            let results = workspace.searchResults
+            guard results.indices.contains(index) else { throw AutomationError.failed("no result \(index)") }
+            await workspace.jump(to: results[index])
+            return results[index].id
         case .command(let name, let number):
             return try await runCommand(name, number: number, workspace: workspace)
         case .upload(let path, let thread):

@@ -79,7 +79,7 @@ struct MainSnapshotTests {
         workspace.searchQuery = "release"
         await workspace.search()
         await MainSnapshot.render(WorkspaceView(workspace: workspace), size: size, name: "search-pane", settle: .milliseconds(500))
-        workspace.searchResults = []
+        workspace.session.searchResultIds = []
         await MainSnapshot.render(WorkspaceView(workspace: workspace), size: CGSize(width: 1100, height: 500), name: "search-empty")
         workspace.isSearching = true
         await MainSnapshot.render(WorkspaceView(workspace: workspace), size: CGSize(width: 1100, height: 500))

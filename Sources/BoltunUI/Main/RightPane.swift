@@ -118,11 +118,12 @@ struct SearchPane: View {
     let workspace: Workspace
 
     var body: some View {
+        let results = workspace.searchResults
         VStack(spacing: 0) {
             PaneHeader(title: "Search Results", subtitle: workspace.searchedTerms) { workspace.closeRightPane() }
             if workspace.isSearching {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if workspace.searchResults.isEmpty {
+            } else if results.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").scaledFont(28).foregroundStyle(Theme.textSecondary)
                     Text("No results for “\(workspace.searchedTerms)”").foregroundStyle(Theme.textSecondary)
@@ -131,7 +132,7 @@ struct SearchPane: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(workspace.searchResults) { post in
+                        ForEach(results) { post in
                             SearchResultRow(workspace: workspace, post: post)
                         }
                     }

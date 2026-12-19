@@ -52,7 +52,7 @@ final class Workspace {
     var searchQuery = ""
     private(set) var searchedTerms = ""
     @ObservationIgnored private var searchRevision = 0
-    var searchResults: [Post] = []
+    var searchResults: [Post] { session.searchResults }
     var isSearching = false
     var showQuickSwitcher = false
     var showBrowseChannels = false
@@ -188,9 +188,8 @@ final class Workspace {
         let revision = searchRevision
         searchedTerms = terms
         isSearching = true
-        let results = await session.search(terms)
+        _ = await session.search(terms)
         guard revision == searchRevision else { return }
-        searchResults = results
         isSearching = false
     }
 
