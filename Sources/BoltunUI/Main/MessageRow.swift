@@ -20,11 +20,14 @@ struct TimelineEntryView: View {
                 highlightedPostId: highlightedPostId,
                 onFrame: onFrame
             )
-        }
-        .task(id: entry.id, priority: .utility) {
-            let nearby = layout.nearbyPosts(for: entry)
-            guard !nearby.isEmpty else { return }
-            await workspace.renderCache.prepare(nearby, context: workspace.markupContext())
+            .background {
+                let nearby = layout.nearbyPosts(for: entry)
+                if !nearby.isEmpty {
+                    Color.clear.task(id: entry.id, priority: .utility) {
+                        await workspace.renderCache.prepare(nearby, context: workspace.markupContext())
+                    }
+                }
+            }
         }
     }
 }

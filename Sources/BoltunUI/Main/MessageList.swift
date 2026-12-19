@@ -283,7 +283,6 @@ private struct MessageScrollView: View {
                     )
                 }
             }
-            .environment(tracker.activity)
             .scrollTargetLayout()
             .padding(.bottom, 10)
             .background {
@@ -303,6 +302,7 @@ private struct MessageScrollView: View {
                     .allowsHitTesting(false)
             }
         }
+        .environment(tracker.activity)
         .defaultScrollAnchor(.bottom)
         .scrollPosition($position)
         .onScrollPhaseChange { _, phase in
