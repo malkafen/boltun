@@ -64,6 +64,7 @@ or [benchmark scripts](scripts/bench/run.sh).
 - Choose **Pin to Channel** from a message menu. Click the pin in the channel header to see pinned messages, jump to a post or reply, or unpin it for everyone.
 - Choose **Forward…** on a message or reply to send its link with an optional comment. For public posts, pick a joined channel in this team or an existing conversation. Private channels, direct messages and group messages stay in the original conversation. Burn-on-read messages cannot be forwarded.
 - See edits, deletions, reactions, typing indicators and availability in real time. Set your own status from the sidebar.
+- Click a participant avatar beside the reply count to see their profile. Click the reply count to open the thread. You can also open profiles from the reaction menu, **View All Reactions** and the acknowledgements list.
 - Click **Edited** on your own message or choose **View Edit History** to see the current text and previous versions, newest first. Availability depends on your server and permissions.
 - Open replies in a side pane or turn off **Collapsed reply threads** in Settings to read them inline.
 - Choose **Save for Later** on a message or reply. Open the bookmark next to **Find channel** to browse saved messages across teams on this server, jump to the original or remove a bookmark. Saves sync with Mattermost. Older saved messages and search results beyond the loaded history open in the thread pane.

@@ -128,8 +128,8 @@ import Testing
 
     @Test func rendersPresenceAndFollowControls() async {
         let summary = ThreadSummary(replyCount: 3, participants: [ThreadParticipant(id: "a", name: "Alice", avatarURL: nil)], lastReplyText: "Last reply just now", hasNewReplies: true)
-        let idle = await MainSnapshot.render(ThreadSummaryButton(summary: summary, client: nil, following: true) {}.background(Theme.content), size: CGSize(width: 420, height: 40), name: "thread-summary-following")
-        let hovered = await MainSnapshot.render(ThreadSummaryButton(summary: summary, client: nil, following: false, hovering: true) {}.background(Theme.content), size: CGSize(width: 420, height: 40), name: "thread-summary-hover")
+        let idle = await MainSnapshot.render(ThreadSummaryButton(summary: summary, client: nil, following: true, onSelectParticipant: { _ in }) {}.background(Theme.content), size: CGSize(width: 420, height: 40), name: "thread-summary-following")
+        let hovered = await MainSnapshot.render(ThreadSummaryButton(summary: summary, client: nil, following: false, onSelectParticipant: { _ in }, hovering: true) {}.background(Theme.content), size: CGSize(width: 420, height: 40), name: "thread-summary-hover")
         #expect(MainSnapshot.distinctColors(idle) > 3)
         #expect(MainSnapshot.distinctColors(hovered) > 3)
         let follow = await MainSnapshot.render(HStack { ThreadFollowButton(following: true, hovering: true) {}; ThreadFollowButton(following: false) {} }.background(Theme.content), size: CGSize(width: 220, height: 30), name: "thread-follow-buttons")

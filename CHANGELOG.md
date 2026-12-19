@@ -15,6 +15,7 @@ This changelog lists user-visible changes in Boltun. It follows
 - Type `/` to browse and run commands from the current Mattermost server.
 - View the edit history of your own messages and set reminders for posts and replies.
 - Mark a channel message as unread and sync the read position across devices.
+- Open profiles from thread participant avatars, reaction lists and acknowledgements.
 
 ### Changed
 

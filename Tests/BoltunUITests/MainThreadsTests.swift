@@ -152,7 +152,7 @@ import Testing
         let rep = await MainSnapshot.render(view, size: CGSize(width: 760, height: 700), name: "collapsed-threads", settle: .milliseconds(600))
         #expect(MainSnapshot.distinctColors(rep) > 8)
         let summary = ThreadSummary(replyCount: 3, participants: [ThreadParticipant(id: "a", name: "Alice", avatarURL: nil)], lastReplyText: "Last reply just now", hasNewReplies: true)
-        let button = await MainSnapshot.render(ThreadSummaryButton(summary: summary, client: nil) {}, size: CGSize(width: 320, height: 40), name: "thread-summary")
+        let button = await MainSnapshot.render(ThreadSummaryButton(summary: summary, client: nil, onSelectParticipant: { _ in }) {}, size: CGSize(width: 320, height: 40), name: "thread-summary")
         #expect(MainSnapshot.distinctColors(button) > 3)
     }
 }

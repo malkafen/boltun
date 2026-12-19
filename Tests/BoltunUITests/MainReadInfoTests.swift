@@ -393,7 +393,6 @@ extension Fixture {
     }
 
     @Test func rendersBadgesButtonsAndTimers() async {
-        let workspace = Fixture.readInfoWorkspace()
         let people = [AcknowledgementPerson(id: "bob", name: "Bob Smith", timeText: "10:04", isMe: false)]
         var toggled = 0
         var burned = 0
@@ -405,8 +404,8 @@ extension Fixture {
             PostPriorityBadge(level: .important)
             PostPriorityBadge(level: .urgent)
             PostPriorityBadge(level: .standard)
-            AcknowledgementButton(model: acknowledged, client: workspace.session.client, popoverShown: true) { toggled += 1 }
-            AcknowledgementButton(model: pending, client: nil) { toggled += 1 }
+            AcknowledgementButton(model: acknowledged, onShowPeople: {}) { toggled += 1 }
+            AcknowledgementButton(model: pending, onShowPeople: {}) { toggled += 1 }
             BurnOnReadBadge(model: timer) { burned += 1 }
             BurnOnReadTimerChip(model: timer, now: { Fixture.now }) { burned += 1 }
             BurnOnReadPlaceholder(model: BurnOnReadRowModel(postId: "burn-in", authorName: "Alice", isSender: false, isRevealed: false, isRevealing: true, expireAt: 0, readDurationMillis: 0)) {}
@@ -440,7 +439,7 @@ extension Fixture {
                 onCancel: {},
                 onApply: { applied = $0 }
             )
-            AcknowledgementPopover(model: AcknowledgementRowModel(postId: "ask", isAuthor: true, acknowledgedByMe: true, canToggle: false, people: people), client: workspace.session.client)
+            AcknowledgementPopover(model: AcknowledgementRowModel(postId: "ask", isAuthor: true, acknowledgedByMe: true, canToggle: false, people: people), client: workspace.session.client, onSelect: { _ in })
             BurnOnReadPlaceholder(model: BurnOnReadRowModel(postId: "burn-in", authorName: "Alice", isSender: false, isRevealed: false, isRevealing: false, expireAt: 0, readDurationMillis: 600_000)) {}
             Spacer()
         }

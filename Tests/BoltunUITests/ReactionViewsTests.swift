@@ -312,7 +312,7 @@ import Testing
             ReactionChip(reaction: reaction, client: nil) { toggled += 1 }
             ReactionChip(reaction: reaction, client: nil, onSelectPerson: { _ in toggled += 1 }, onViewAll: { toggled += 1 }) { toggled += 1 }
             ReactionMenu(reaction: reaction) { toggled += 1 }
-            ReactionMenu(reaction: reaction, onViewAll: { toggled += 1 }) { toggled += 1 }
+            ReactionMenu(reaction: reaction, onViewAll: { toggled += 1 }, onSelectPerson: { _ in toggled += 1 }) { toggled += 1 }
         }
         let rep = await MainSnapshot.render(view.background(Theme.content), size: CGSize(width: 240, height: 200), name: "reaction-chip-menu")
         #expect(rep.pixelsWide >= 240)
@@ -381,6 +381,56 @@ import Testing
         let thread = MessageRow(model: model, workspace: workspace, inThread: true)
         thread.showReactorProfile(bob)
         #expect(workspace.profilePopover?.anchor == ProfileAnchor(surface: .thread, kind: .reaction, id: "rx"))
+    }
+
+    @Test func participantsAndAcknowledgementsOpenSeparateProfilesWithoutOpeningTheThread() {
+        let workspace = Fixture.workspace()
+        let model = reactedRow(workspace)
+        let row = MessageRow(model: model, workspace: workspace)
+        let participant = ThreadParticipant(id: "bob", name: "Bob")
+        let summary = ThreadSummary(replyCount: 1, participants: [participant], lastReplyText: "", hasNewReplies: false)
+        let button = ThreadSummaryButton(summary: summary, client: nil, onSelectParticipant: row.showParticipantProfile) {
+            Issue.record("Profile selection must not open a thread")
+        }
+        button.onSelectParticipant(participant)
+        #expect(workspace.profilePopover?.anchor == ProfileAnchor(surface: .channel, kind: .participant, id: "rx"))
+        #expect(workspace.profilePopover?.request == ProfilePopoverRequest(userId: "bob", channelId: "town"))
+        #expect(workspace.threadRootId == nil)
+
+        let thread = MessageRow(model: model, workspace: workspace, inThread: true)
+        let person = AcknowledgementPerson(id: "me", name: "Me", timeText: "10:04", isMe: true)
+        let ack = AcknowledgementRowModel(postId: "rx", isAuthor: false, acknowledgedByMe: true, canToggle: true, people: [person])
+        let list = AcknowledgementPopover(model: ack, client: nil, onSelect: thread.showAcknowledgementProfile)
+        list.onSelect(person)
+        #expect(workspace.profilePopover?.anchor == ProfileAnchor(surface: .thread, kind: .acknowledgement, id: "rx"))
+        #expect(workspace.profilePopover?.request == ProfilePopoverRequest(userId: "me", channelId: "town"))
+    }
+
+    @Test func reactionListsAndProfilesSharePresentationWithoutDismissingAnotherAnchor() throws {
+        let workspace = Fixture.workspace()
+        let model = reactedRow(workspace)
+        let row = MessageRow(model: model, workspace: workspace)
+        let person = try #require(model.reactions.first?.people.first)
+        let menu = ReactionMenu(reaction: model.reactions[0], onSelectPerson: row.showReactorProfile) {
+            Issue.record("Profile selection must not toggle a reaction")
+        }
+        let list = AllReactionsView(reactions: model.reactions, client: nil, onSelect: row.showReactorProfile)
+        var showingList = true
+        let binding = Binding(get: { showingList }, set: { showingList = $0 })
+        let popover = PostPeoplePopover(workspace: workspace, anchor: row.reactionProfileAnchor, showingList: binding) { list }
+        #expect(popover.isPresented.wrappedValue)
+        list.onSelect?(person)
+        showingList = false
+        #expect(popover.isPresented.wrappedValue)
+        #expect(workspace.profilePopover?.request.userId == person.id)
+        popover.isPresented.wrappedValue = false
+        #expect(workspace.profilePopover == nil)
+        #expect(!popover.isPresented.wrappedValue)
+        menu.onSelectPerson?(person)
+        #expect(workspace.profilePopover?.anchor == row.reactionProfileAnchor)
+        row.showParticipantProfile(ThreadParticipant(id: "me", name: "Me"))
+        popover.isPresented.wrappedValue = false
+        #expect(workspace.profilePopover?.anchor == row.participantProfileAnchor)
     }
 
     @Test func rowWithReactionsRendersWithProfileAnchor() async {
