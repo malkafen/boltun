@@ -24,7 +24,7 @@ extension ServerSession {
 
     func hasUnreadState(channelId: String) -> Bool {
         guard let channel = channels[channelId], let member = members[channelId] else { return false }
-        return member.mentionCount > 0 || member.urgentMentionCount > 0 || quietMentions[channelId] != nil
+        return member.mentionCount > 0 || member.urgentMentionCount > 0 || member.mentionCountRoot > 0
             || channel.totalMsgCount > member.msgCount || channel.totalMsgCountRoot > member.msgCountRoot
     }
 

@@ -159,7 +159,8 @@ enum Fixture {
         session.users = ["me": me, "alice": alice, "bob": bob, "carol": carol]
         session.config = ClientConfig(values: ["MaxPostSize": "16383", "SiteName": "Test"])
         session.teams = [Team(id: "t1", name: "engineering", displayName: "Engineering"), Team(id: "t2", name: "design", displayName: "Design")]
-        session.teamUnreads = ["t2": TeamUnread(teamId: "t2", msgCount: 3, mentionCount: 1)]
+        session.preloadsTeams = false
+        session.teamUnreads = ["t2": TeamUnread(teamId: "t2", msgCount: 3, mentionCount: 1, msgCountRoot: 3, mentionCountRoot: 1)]
         session.currentTeamId = "t1"
         session.loadedTeams = ["t1"]
         session.channels = Dictionary(uniqueKeysWithValues: channels().map { ($0.id, $0) })

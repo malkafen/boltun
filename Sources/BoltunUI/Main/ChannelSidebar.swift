@@ -350,9 +350,9 @@ struct SidebarRow: View, Equatable {
         MainActor.assumeIsolated { lhs.row == rhs.row }
     }
 
-    var emphasized: Bool { row.selected || ((row.unread || row.mentions > 0) && !row.muted) }
+    var emphasized: Bool { row.selected || row.unread || row.mentions > 0 }
 
-    var dimming: Double { row.muted && !row.selected ? 0.5 : 1 }
+    var dimming: Double { row.muted && !emphasized ? 0.5 : 1 }
 
     var body: some View {
         Button(action: action) {

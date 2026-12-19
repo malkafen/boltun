@@ -170,6 +170,7 @@ struct Harness {
     static func connected(_ servers: [ServerConfig] = [server()]) async -> Harness {
         let harness = Harness(servers: servers, tokens: Dictionary(uniqueKeysWithValues: servers.map { ($0.id, "token") }))
         await harness.model.startAll()
+        _ = await eventually { harness.model.sessions.values.allSatisfy { $0.members["c4"] != nil } }
         return harness
     }
 

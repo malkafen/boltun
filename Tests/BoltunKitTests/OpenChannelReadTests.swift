@@ -44,7 +44,7 @@ import Testing
         session.stop()
     }
 
-    @Test func unreadStateCoversCountsMentionsAndQuietMentions() async {
+    @Test func unreadStateCoversCountsAndRootMentions() async {
         let server = MockServer()
         let session = await server.startedSession()
         #expect(!session.hasUnreadState(channelId: "c-town"))
@@ -52,9 +52,9 @@ import Testing
         session.members["c-town"]?.urgentMentionCount = 1
         #expect(session.hasUnreadState(channelId: "c-town"))
         session.members["c-town"]?.urgentMentionCount = 0
-        session.quietMentions["c-town"] = 0
+        session.members["c-town"]?.mentionCountRoot = 1
         #expect(session.hasUnreadState(channelId: "c-town"))
-        session.quietMentions["c-town"] = nil
+        session.members["c-town"]?.mentionCountRoot = 0
         session.members["c-town"]?.msgCountRoot = -1
         #expect(session.hasUnreadState(channelId: "c-town"))
         session.members["c-town"]?.msgCountRoot = session.channels["c-town"]?.totalMsgCountRoot ?? 0

@@ -53,7 +53,7 @@ extension ServerSession {
     func markActive(userId: String) {
         guard !userId.isEmpty, userId != myId else { return }
         switch statuses[userId] {
-        case .online, .dnd: return
+        case .online, .dnd, .outOfOffice: return
         default: statuses[userId] = .online
         }
     }

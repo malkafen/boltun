@@ -87,7 +87,6 @@ public final class ServerSession {
     public internal(set) var channelRoster: [String: [String: ChannelMember]] = [:]
     public internal(set) var teamRoster: [String: [String: TeamMember]] = [:]
     public internal(set) var lastActivity: [String: Int64] = [:]
-    public internal(set) var quietMentions: [String: Int] = [:]
     public var teamLayout = TeamLayout() {
         didSet { if teamLayout != oldValue { onTeamLayoutChange?(teamLayout) } }
     }
@@ -117,7 +116,6 @@ public final class ServerSession {
     @ObservationIgnored var refreshedProfileIds = Set<String>()
     @ObservationIgnored var pendingMemberAdditions: [String: PendingMemberAddition] = [:]
     @ObservationIgnored var requestedMemberships = Set<String>()
-    @ObservationIgnored var quietMentionRequests = Set<String>()
     @ObservationIgnored let realtimeFactory: (URL, String) -> RealtimeClient
     @ObservationIgnored var realtime: RealtimeClient?
     @ObservationIgnored var realtimeTask: Task<Void, Never>?
@@ -212,31 +210,39 @@ public final class ServerSession {
 
     public func unread(channelId: String) -> ChannelUnread {
         guard let channel = channels[channelId] else { return .none }
-        return quietUnread(channelId: channelId, base: SidebarBuilder.unread(channel: channel, member: members[channelId], collapsedThreads: collapsedThreads))
+        let value = SidebarBuilder.unread(channel: channel, member: members[channelId], collapsedThreads: collapsedThreads)
+        if notificationsSuppressed(teamId: channel.teamId, channelType: channel.type) && value.mentions == 0 { return .none }
+        return value
+    }
+
+    private func aggregateUnread(matching include: (Channel) -> Bool) -> ChannelUnread {
+        var result = ChannelUnread()
+        for channel in channels.values where include(channel) && !channel.isArchived {
+            guard let member = members[channel.id], !member.isMuted else { continue }
+            if let partner = channel.directPartnerId(me: myId), users[partner]?.isDeactivated == true { continue }
+            let value = SidebarBuilder.unread(channel: channel, member: member, collapsedThreads: collapsedThreads)
+            result.unread = result.unread || value.unread
+            result.mentions += member.mentionCount
+        }
+        return result
     }
 
     public func teamUnread(teamId: String) -> ChannelUnread {
+        guard !isMuted(teamId: teamId) else { return .none }
         if loadedTeams.contains(teamId) {
-            var result = ChannelUnread()
-            for (id, channel) in channels where channel.teamId == teamId {
-                let unread = unread(channelId: id)
-                result.unread = result.unread || unread.unread
-                result.mentions += unread.mentions
-            }
-            return result
+            return aggregateUnread { $0.teamId == teamId && !$0.type.isDirectOrGroup }
         }
-        guard !isMuted(teamId: teamId), let value = teamUnreads[teamId] else { return .none }
-        return ChannelUnread(unread: (collapsedThreads ? value.msgCountRoot : value.msgCount) > 0, mentions: value.mentionCount)
+        guard let value = teamUnreads[teamId] else { return .none }
+        let hasMessages = collapsedThreads ? value.msgCountRoot > 0 : value.msgCount > 0
+        if preloadsTeams { return ChannelUnread(unread: hasMessages) }
+        if collapsedThreads {
+            return ChannelUnread(unread: hasMessages || value.threadCount > 0, mentions: value.mentionCountRoot + value.threadMentionCount)
+        }
+        return ChannelUnread(unread: hasMessages, mentions: value.mentionCount)
     }
 
     public var directUnread: ChannelUnread {
-        var result = ChannelUnread()
-        for (id, channel) in channels where channel.type.isDirectOrGroup {
-            let unread = unread(channelId: id)
-            result.unread = result.unread || unread.unread
-            result.mentions += unread.mentions
-        }
-        return result
+        aggregateUnread { $0.type.isDirectOrGroup }
     }
 
     public var totalUnread: ChannelUnread {
@@ -442,7 +448,7 @@ public final class ServerSession {
         async let meRequest = client.me()
         async let configRequest = client.clientConfig()
         async let teamsRequest = client.myTeams()
-        async let unreadRequest = client.myTeamUnreads()
+        async let unreadRequest = client.myTeamUnreads(collapsedThreads: collapsedThreads)
         async let preferencesRequest = client.preferences()
         let (user, clientConfig, myTeams, unreads, prefs) = try await (meRequest, configRequest, teamsRequest, unreadRequest, preferencesRequest)
         try checkLifecycle(generation)
@@ -515,6 +521,21 @@ public final class ServerSession {
         return sidebar.flatMap(\.channelIds).first
     }
 
+    func loadRemainingTeams() async {
+        guard preloadsTeams, !loadingRemainingTeams else { return }
+        loadingRemainingTeams = true
+        defer { loadingRemainingTeams = false }
+        var failed = Set<String>()
+        while let team = teams.first(where: { !loadedTeams.contains($0.id) && !failed.contains($0.id) }) {
+            do {
+                try await loadTeam(team.id)
+            } catch {
+                failed.insert(team.id)
+                report(error, silently: true)
+            }
+        }
+    }
+
     func loadTeam(_ teamId: String) async throws {
         let generation = lifecycleGeneration
         let task: Task<Void, Error>
@@ -547,10 +568,8 @@ public final class ServerSession {
         }
         for channel in teamChannels {
             channels[channel.id] = channel
-            clearQuietMentions(channelId: channel.id)
         }
         for member in teamMembers { members[member.channelId] = member }
-        if members.keys.contains(where: { isQuiet(channelId: $0) }) { Task { await self.refreshQuietMentions() } }
         categories[teamId] = teamCategories.sorted
         loadedTeams.insert(teamId)
         var needed: Set<String> = myId.isEmpty ? [] : [myId]
@@ -665,7 +684,6 @@ public final class ServerSession {
                 member.lastViewedAt = unread.lastViewedAt
                 members[post.channelId] = member
             }
-            resetQuietMentions(channelId: post.channelId)
             timelines[post.channelId]?.lastViewedAtOnOpen = unread.lastViewedAt
         } catch {
             guard unreadRequests[post.channelId] == request, client.cacheID == account else { return }
@@ -1099,7 +1117,7 @@ public final class ServerSession {
     }
 
     func refreshTeamUnreads() async {
-        guard let unreads = await quietly({ try await client.myTeamUnreads() }) else { return }
+        guard let unreads = await quietly({ try await client.myTeamUnreads(collapsedThreads: collapsedThreads) }) else { return }
         teamUnreads = Dictionary(unreads.map { ($0.teamId, $0) }, uniquingKeysWith: { a, _ in a })
     }
 
@@ -1171,18 +1189,16 @@ public final class ServerSession {
         }
         if !existed, var channel = channels[post.channelId] {
             channel.lastPostAt = max(channel.lastPostAt, post.createAt)
-            let counted = ReadStatus.countsTowardsTotal(post)
+            let counted = ReadStatus.countsTowardsTotal(post) && !post.isSilentNotification && !post.isDeleted
             if counted { channel.totalMsgCount += 1 }
             if post.rootId.isEmpty {
                 if counted { channel.totalMsgCountRoot += 1 }
                 channel.lastRootPostAt = max(channel.lastRootPostAt, post.createAt)
             }
             channels[post.channelId] = channel
-            if post.userId == myId, var member = members[post.channelId] {
-                member.msgCount = channel.totalMsgCount
-                member.msgCountRoot = channel.totalMsgCountRoot
-                member.lastViewedAt = max(member.lastViewedAt, post.createAt)
-                members[post.channelId] = member
+            if post.userId == myId, !post.isFromWebhook, !post.isSystemMessage, !post.isDeleted,
+               !manuallyUnread.contains(post.channelId), unreadRequests[post.channelId] == nil {
+                markLocallyViewed(post.channelId)
             }
         }
         if users[post.userId] == nil {

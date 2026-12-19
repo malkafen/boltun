@@ -10,7 +10,7 @@ enum AccountNotifyLabels {
         }
     }
 
-    static let levelFootnote = "Muted channels and teams never notify you; mentions there only light up the badges. Override a single channel from its Notification Preferences."
+    static let levelFootnote = "Muted channels and teams keep mention badges in the channel list. They do not send alerts or count toward team, server or Dock badges."
 
     static func firstName(_ name: String) -> String {
         name.isEmpty ? "Your first name (not set on this server)" : "Your first name “\(name)”"
@@ -44,6 +44,7 @@ public struct NotificationSettingsView: View {
                 Toggle("Play a sound", isOn: $model.settings.notificationSound)
                     .disabled(!model.settings.notificationsEnabled)
                 Toggle("Bounce the Dock icon for new notifications", isOn: $model.settings.bounceDockIcon)
+                    .disabled(!model.settings.notificationsEnabled)
                 Toggle("Show unread badge on the Dock icon", isOn: $model.settings.showUnreadBadge)
             }
             if viewModel.servers.count > 1 {

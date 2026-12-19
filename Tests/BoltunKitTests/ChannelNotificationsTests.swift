@@ -123,6 +123,7 @@ import Testing
         #expect(ChannelMention.mentionsUser("hi @alice", user: user))
         #expect(ChannelMention.mentionsUser("time to DEPLOY now", user: user))
         #expect(ChannelMention.mentionsUser("Ada, look", user: user))
+        #expect(!ChannelMention.mentionsUser("ada, look", user: user))
         #expect(!ChannelMention.mentionsUser("hi @alicia", user: user))
         #expect(!ChannelMention.mentionsUser("deployment pipeline", user: user))
     }
@@ -196,17 +197,17 @@ import Testing
         #expect(notify(post(message: "hey @alice"), mentioned: true, teamMuted: false))
     }
 
-    @Test func unknownMembershipNotifiesOnlyWhenTagged() {
+    @Test func unknownMembershipNeverBypassesMute() {
         #expect(!notify(post(), mentioned: true, unknown: true))
         #expect(!notify(post(), member: member(["desktop": "all"]), unknown: true))
         #expect(!notify(post(message: "@all hands"), mentioned: true, unknown: true))
-        #expect(notify(post(message: "hey @alice"), mentioned: true, unknown: true))
+        #expect(!notify(post(message: "hey @alice"), mentioned: true, unknown: true))
         #expect(notify(post(), mentioned: true, unknown: false))
     }
 
     @Test func taggingHonorsMentionKeysAndDnd() {
         let keyed = User(id: "me", username: "alice", notifyProps: ["desktop": "mention", "mention_keys": "deploybot"])
-        #expect(notify(post(message: "deploybot is down"), me: keyed, unknown: true))
+        #expect(notify(post(message: "deploybot is down"), mentioned: true, me: keyed))
         #expect(!notify(post(message: "@alicex hi"), unknown: true))
         #expect(!NotificationPolicy.shouldNotify(
             post: post(message: "@alice"), channelType: .open, mentioned: true, me: me, member: nil, myStatus: .dnd, isViewingChannel: false
@@ -219,7 +220,9 @@ import Testing
         #expect(notify(post(), mentioned: true, member: member(["desktop": "mention"])))
         #expect(!notify(post(), mentioned: true, member: member(["desktop": "none"])))
         #expect(!notify(post(), type: .direct, member: member(["desktop": "none"])))
-        #expect(notify(post(), type: .group, member: member(["desktop": "mention"])))
+        #expect(!notify(post(), type: .group, mentioned: true, member: member(["desktop": "mention"])))
+        #expect(notify(post(message: "@alice"), type: .group, mentioned: true, member: member(["desktop": "mention"])))
+        #expect(notify(post(), type: .group, member: member(["desktop": "default"])))
         let loudUser = User(id: "me", username: "alice", notifyProps: ["desktop": "all"])
         #expect(notify(post(), me: loudUser, member: member(["desktop": "default"])))
         #expect(!notify(post(), me: loudUser, member: member(["desktop": "mention"])))
@@ -238,6 +241,16 @@ import Testing
         #expect(!notify(post(message: "@here"), mentioned: true, member: member(["mark_unread": "mention"]), channelWide: true))
         let userIgnoring = User(id: "me", username: "alice", notifyProps: ["desktop": "mention", "channel": "false"])
         #expect(!notify(post(message: "@here"), mentioned: true, me: userIgnoring, channelWide: true))
+    }
+
+    @Test func groupMentionOverrideChecksAttachmentsAndBroadcastSettings() {
+        let group = member(["desktop": "mention", "ignore_channel_mentions": "on"])
+        #expect(!notify(post(message: "@here"), type: .group, mentioned: true, member: group))
+        let attachment: JSONValue = .object(["fields": .array([.object(["value": .string("hi @alice")])])])
+        var interactive = post()
+        interactive.props["attachments"] = .array([attachment])
+        #expect(notify(interactive, type: .group, member: group))
+        #expect(!notify(interactive, type: .group, member: member(["desktop": "none"])))
     }
 
     @Test func threadRepliesFollowThreadSettings() {
@@ -408,7 +421,7 @@ import Testing
         session.stop()
     }
 
-    @Test func mutedTeamsOnlyBadgeTagsButStillNotifyDirectMessages() async {
+    @Test func mutedTeamsKeepChannelBadgesAndStillNotifyDirectMessages() async {
         let session = await server().startedSession()
         let box = NotificationBox()
         session.onNotification = { box.items.append($0) }
@@ -418,8 +431,8 @@ import Testing
         session.apply(Fixtures.posted(Fixtures.post("n0", channel: "c-dev", user: "u2", message: "@channel standup", createAt: 900), mentions: ["me1"]))
         session.apply(Fixtures.posted(Fixtures.post("n1", channel: "c-dev", user: "u2", message: "hey @alice", createAt: 1000), mentions: ["me1"]))
         #expect(box.items.isEmpty)
-        #expect(await eventually { session.unread(channelId: "c-dev").mentions == 1 })
-        #expect(session.teamUnread(teamId: "t1").mentions == 1)
+        #expect(session.unread(channelId: "c-dev").mentions == 3)
+        #expect(session.teamUnread(teamId: "t1") == .none)
         session.apply(Fixtures.posted(Fixtures.post("n2", channel: "c-dm", user: "u2", message: "ping", createAt: 1100), channelType: "D", team: ""))
         #expect(box.items.map(\.postId) == ["n2"])
         session.setMuted(teamId: "t1", false)
@@ -433,14 +446,15 @@ import Testing
         let box = NotificationBox()
         session.onNotification = { box.items.append($0) }
         session.isAppActive = { false }
+        session.markLocallyViewed("c-dev")
         session.members["c-dev"]?.notifyProps = ["mark_unread": "mention", "desktop": "all"]
         session.apply(Fixtures.posted(Fixtures.post("n1", channel: "c-dev", user: "u2", message: "release is out", createAt: 1000)))
         session.apply(Fixtures.posted(Fixtures.post("n2", channel: "c-dev", user: "u2", message: "@here standup", createAt: 1100), mentions: ["me1"]))
         #expect(session.unread(channelId: "c-dev").mentions == 0)
         session.apply(Fixtures.posted(Fixtures.post("n3", channel: "c-dev", user: "u2", message: "@alice please review", createAt: 1200), mentions: ["me1"]))
         #expect(box.items.isEmpty)
-        #expect(session.unread(channelId: "c-dev") == ChannelUnread(unread: false, mentions: 1))
-        #expect(session.totalUnread.mentions >= 1)
+        #expect(session.unread(channelId: "c-dev") == ChannelUnread(unread: true, mentions: 1))
+        #expect(session.totalUnread == session.teamUnread(teamId: "t2"))
         session.stop()
     }
 
@@ -464,7 +478,7 @@ import Testing
         session.stop()
     }
 
-    @Test func unresolvedMembershipNotifiesOnlyWhenTagged() async {
+    @Test func unresolvedMembershipStaysSilentEvenWhenTagged() async {
         let server = server()
         server.transport.on("GET", "channels/c-ghost", .error(500))
         let session = await server.startedSession()
@@ -473,9 +487,9 @@ import Testing
         session.isAppActive = { false }
         session.apply(Fixtures.posted(Fixtures.post("n1", channel: "c-ghost", user: "u2", message: "@channel deploy", createAt: 1000), mentions: ["me1"]))
         session.apply(Fixtures.posted(Fixtures.post("n2", channel: "c-ghost", user: "u2", message: "@alice deploy", createAt: 1100), mentions: ["me1"]))
-        #expect(await eventually { box.items.map(\.postId) == ["n2"] })
-        try? await Task.sleep(for: .milliseconds(50))
-        #expect(box.items.count == 1)
+        #expect(await eventually { server.transport.count("GET", "channels/c-ghost") == 2 })
+        await settle()
+        #expect(box.items.isEmpty)
         session.stop()
     }
 
@@ -521,13 +535,35 @@ import Testing
         session.stop()
     }
 
-    @Test func repliesToUnknownThreadsStillNotify() async {
+    @Test func collapsedRepliesNotifyOnlyWhenTheThreadIsNotVisible() async {
+        let session = await server().startedSession()
+        defer { session.stop() }
+        session.collapsedThreads = true
+        let box = NotificationBox()
+        session.onNotification = { box.items.append($0) }
+        func reply(_ id: String, followers: [String]) {
+            let post = Fixtures.post(id, channel: "c-town", user: "u2", message: "reply", createAt: 1000, rootId: "p1")
+            var event = Fixtures.posted(post)
+            event.data["followers"] = .string(Fixtures.json(followers))
+            session.apply(event)
+        }
+        reply("closed", followers: ["me1"])
+        session.threads["p1"] = ThreadState(rootId: "p1")
+        reply("visible", followers: ["me1"])
+        session.isAppActive = { false }
+        reply("background", followers: ["me1"])
+        reply("unfollowed", followers: [])
+        #expect(box.items.map(\.postId) == ["closed", "background"])
+    }
+
+    @Test func mentionsInUnknownThreadsStillNotify() async {
         let session = await server().startedSession()
         session.collapsedThreads = true
         let box = NotificationBox()
         session.onNotification = { box.items.append($0) }
         session.isAppActive = { false }
-        #expect(session.followsThread(of: Post(id: "x", userId: "u2", channelId: "c-dev", rootId: "ghost", message: "hi")))
+        session.apply(Fixtures.posted(Fixtures.post("r0", channel: "c-dev", user: "u2", message: "unrelated", createAt: 900, rootId: "ghost")))
+        #expect(box.items.isEmpty)
         session.apply(Fixtures.posted(Fixtures.post("r1", channel: "c-dev", user: "u2", message: "hey @alice", createAt: 1000, rootId: "ghost"), mentions: ["me1"]))
         #expect(box.items.count == 1)
         session.stop()

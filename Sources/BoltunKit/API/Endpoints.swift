@@ -53,8 +53,9 @@ public extension APIClient {
         try await send([TeamMember].self, .get, "users/me/teams/members")
     }
 
-    func myTeamUnreads() async throws -> [TeamUnread] {
-        try await send([TeamUnread].self, .get, "users/me/teams/unread")
+    func myTeamUnreads(collapsedThreads: Bool = false) async throws -> [TeamUnread] {
+        let query = collapsedThreads ? ["include_collapsed_threads": "true"] : [:]
+        return try await send([TeamUnread].self, .get, "users/me/teams/unread", query: query)
     }
 
     func myChannels(teamId: String) async throws -> [Channel] {

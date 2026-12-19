@@ -74,7 +74,8 @@ or [benchmark scripts](scripts/bench/run.sh).
 
 - Choose **Mark as Unread** in a channel message menu to move the unread line back to that post. With collapsed threads, use the root post. Reopen the channel to mark it read.
 - Get native macOS notifications grouped by server and channel, plus an unread badge in the Dock.
-- Mute channels and conversations, or silence a team locally. Choose which thread replies, mentions and keywords trigger notifications.
+- Muted channels and conversations keep their mention badges in the channel list. They stay silent and do not count toward team, server or Dock badges. Muting a team locally leaves direct and group messages unchanged.
+- Choose which thread replies, mentions and keywords trigger notifications. Choosing Nothing stops alerts while keeping unread indicators.
 - Sync account notification preferences with the Mattermost web app for each server.
 - Choose **Remind Me About This** from a message menu. Pick 30 minutes, 1 hour, 2 hours, tomorrow at 9 AM or a custom time.
   Boltun uses your Mattermost time zone when available. Mattermost delivers the reminder even if Boltun is closed.

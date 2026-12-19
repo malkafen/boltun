@@ -4,6 +4,7 @@ public enum UserStatusValue: String, Codable, Sendable {
     case online
     case away
     case dnd
+    case outOfOffice = "ooo"
     case offline
 }
 

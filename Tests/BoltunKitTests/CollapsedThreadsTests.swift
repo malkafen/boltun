@@ -48,7 +48,7 @@ import Testing
         let channel = Channel(id: "c", teamId: "t", name: "c", totalMsgCount: 10, totalMsgCountRoot: 4)
         let repliesOnly = ChannelMember(channelId: "c", userId: "me", msgCount: 7, msgCountRoot: 4, mentionCount: 1, mentionCountRoot: 0)
         #expect(SidebarBuilder.unread(channel: channel, member: repliesOnly) == ChannelUnread(unread: true, mentions: 1))
-        #expect(SidebarBuilder.unread(channel: channel, member: repliesOnly, collapsedThreads: true) == ChannelUnread(unread: false, mentions: 1))
+        #expect(SidebarBuilder.unread(channel: channel, member: repliesOnly, collapsedThreads: true) == .none)
         let newRoot = ChannelMember(channelId: "c", userId: "me", msgCount: 7, msgCountRoot: 3)
         #expect(SidebarBuilder.unread(channel: channel, member: newRoot, collapsedThreads: true).unread)
         var muted = newRoot
@@ -201,7 +201,8 @@ import Testing
         #expect(session.unread(channelId: "c-dev").unread)
         session.apply(Fixtures.posted(Fixtures.post("r-town", channel: "c-dm", user: "u2", message: "reply", createAt: 1000, rootId: "x"), channelType: "D"))
         #expect(session.unread(channelId: "c-dm").unread == false)
-        #expect(session.unread(channelId: "c-dm").mentions == 1)
+        #expect(session.unread(channelId: "c-dm").mentions == 0)
+        #expect(session.directUnread.mentions == 1)
         session.stop()
     }
 

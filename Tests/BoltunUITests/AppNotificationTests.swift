@@ -1,5 +1,5 @@
 import AppKit
-import BoltunKit
+@testable import BoltunKit
 import Foundation
 import Testing
 @testable import BoltunUI
@@ -88,7 +88,7 @@ struct AppNotificationTests {
         let server = Harness.server()
         var settings = AppSettings()
         settings.notificationsEnabled = false
-        settings.bounceDockIcon = false
+        settings.bounceDockIcon = true
         let harness = Harness(servers: [server], settings: settings)
         let center = SilentNotificationCenter()
         let dock = FakeDock()
@@ -97,6 +97,69 @@ struct AppNotificationTests {
         #expect(center.posted.isEmpty)
         #expect(center.authorizationRequests == 0)
         #expect(dock.attentionRequests == 0)
+    }
+
+    @Test func soundUsesChannelThenAccountAndRespectsLocalDisable() async throws {
+        let harness = await Harness.connected()
+        defer { harness.model.stopAll() }
+        let session = try #require(harness.model.selectedSession)
+        try #require(await eventually { session.members["c4"] != nil })
+        let coordinator = harness.environment().notifications
+        let notification = mention(session.serverId)
+        func plays() -> Bool { coordinator.payload(for: notification).playSound }
+        #expect(plays())
+        session.me?.notifyProps["desktop_sound"] = "false"
+        #expect(!plays())
+        session.members["c4"]?.notifyProps["desktop_sound"] = "on"
+        #expect(plays())
+        harness.model.settings.notificationSound = false
+        #expect(!plays())
+        harness.model.settings.notificationSound = true
+        session.me?.notifyProps["desktop_sound"] = "true"
+        session.members["c4"]?.notifyProps["desktop_sound"] = "off"
+        #expect(!plays())
+        session.members["c4"]?.notifyProps["desktop_sound"] = "default"
+        #expect(plays())
+    }
+
+    @Test func hiddenChatReceivesAlertsAndReopeningClearsTheBadge() async throws {
+        let harness = await Harness.connected()
+        let center = SilentNotificationCenter()
+        let dock = FakeDock()
+        let environment = harness.environment(center: center, dock: dock)
+        environment.launch(startSessions: false)
+        defer {
+            environment.shutdown()
+            environment.mainWindow?.orderOut(nil)
+        }
+        let session = try #require(harness.model.selectedSession)
+        try #require(await eventually { session.members["c4"] != nil })
+        session.markLocallyViewed("c4")
+        dock.isAppActive = true
+        environment.mainWindow?.orderOut(nil)
+        #expect(!harness.model.isAppActive())
+        let post = WebSocketEvent(event: "posted", data: [
+            "post": .string(#"{"id":"hidden","user_id":"u2","channel_id":"c1","message":"@boltun","create_at":100}"#),
+            "mentions": .array([.string("me")]),
+        ])
+        session.apply(post)
+        #expect(await eventually { center.posted.count == 1 && dock.badgeLabel == "1" })
+        environment.showMainWindow()
+        environment.mainWindowDidBecomeKey()
+        #expect(await eventually { dock.badgeLabel == nil && session.unread(channelId: "c1") == .none })
+    }
+
+    @Test func mutingBeforeDeliverySuppressesQueuedAlertAndBounce() async throws {
+        let harness = await Harness.connected()
+        defer { harness.model.stopAll() }
+        let center = SilentNotificationCenter()
+        let dock = FakeDock()
+        let coordinator = harness.environment(center: center, dock: dock).notifications
+        let session = try #require(harness.model.selectedSession)
+        try #require(await eventually { session.members["c4"] != nil })
+        session.members["c4"]?.notifyProps["mark_unread"] = "mention"
+        await coordinator.deliver(mention(session.serverId))
+        #expect(center.posted.isEmpty && center.authorizationRequests == 0 && dock.attentionRequests == 0)
     }
 
     @Test func skipsWhenUnauthorized() async {

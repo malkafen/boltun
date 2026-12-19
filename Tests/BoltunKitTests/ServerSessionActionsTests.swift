@@ -21,7 +21,7 @@ import Testing
         session.stop()
     }
 
-    @Test func mutedChannelCountsPersonalMentionsButNotUnread() async {
+    @Test func mutedChannelTrustsMembershipWithoutFetchingPosts() async {
         let server = MockServer()
         server.transport.on("GET", "users/me/teams/t1/channels/members", object: [
             Fixtures.member("c-town", user: "me1", msgCount: 5),
@@ -33,8 +33,9 @@ import Testing
             Fixtures.post("m3", channel: "c-dev", user: "u2", message: "@here three", createAt: 30),
         ])
         let session = await server.startedSession()
-        #expect(await eventually { session.unread(channelId: "c-dev") == ChannelUnread(unread: false, mentions: 2) })
-        #expect(session.teamUnread(teamId: "t1") == ChannelUnread(unread: false, mentions: 2))
+        #expect(session.unread(channelId: "c-dev") == ChannelUnread(unread: true, mentions: 3))
+        #expect(session.teamUnread(teamId: "t1") == .none)
+        #expect(server.transport.count("GET", "channels/c-dev/posts") == 0)
         #expect(session.unread(channelId: "c-dm") == .none)
         session.stop()
     }

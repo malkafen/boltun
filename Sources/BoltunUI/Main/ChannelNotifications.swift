@@ -15,7 +15,7 @@ enum ChannelNotifyLabels {
     }
 
     static func muteDescription(isDirect: Bool) -> String {
-        "Turns off notifications for this \(isDirect ? "conversation" : "channel"). You will still see badges if you are mentioned."
+        "Turns off notifications for this \(isDirect ? "conversation" : "channel"). Badges stay in the channel list only."
     }
 
     static func level(_ level: NotificationLevel, fallback: NotificationLevel) -> String {

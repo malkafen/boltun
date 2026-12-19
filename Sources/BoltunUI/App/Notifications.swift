@@ -117,16 +117,24 @@ public final class NotificationCoordinator {
 
     public func payload(for notification: MentionNotification) -> NotificationPayload {
         let serverName = model.servers.count > 1 ? model.servers.first { $0.id == notification.serverId }?.name : nil
-        return NotificationPayload(notification, serverName: serverName, playSound: model.settings.notificationSound)
+        let session = model.session(for: notification.serverId)
+        let sound = model.settings.notificationSound && NotificationPolicy.soundEnabled(
+            member: session?.members[notification.channelId], user: session?.me
+        )
+        return NotificationPayload(notification, serverName: serverName, playSound: sound)
     }
 
     public func deliver(_ notification: MentionNotification) async {
+        guard model.settings.notificationsEnabled, !isQuiet(notification) else { return }
         onDeliver?(notification)
         if model.settings.bounceDockIcon, !dock.isAppActive { dock.requestAttention() }
-        guard model.settings.notificationsEnabled else { return }
         if authorization == nil { authorization = await center.requestAuthorization() }
-        guard authorization == true else { return }
+        guard authorization == true, model.settings.notificationsEnabled, !isQuiet(notification) else { return }
         await center.post(payload(for: notification))
+    }
+
+    private func isQuiet(_ notification: MentionNotification) -> Bool {
+        model.session(for: notification.serverId)?.isQuiet(channelId: notification.channelId) == true
     }
 
     public func activate(_ route: NotificationRoute) async {

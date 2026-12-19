@@ -132,6 +132,21 @@ import Testing
         #expect(muted?.unread == false)
     }
 
+    @Test func mutedRowIsDimUntilAMentionArrives() throws {
+        let session = Fixture.session()
+        func row() throws -> SidebarRow {
+            let model = try #require(SidebarRowModel.make(channelId: "muted", session: session))
+            return SidebarRow(row: model, client: session.client, action: {})
+        }
+        let before = try row()
+        #expect(!before.emphasized && before.dimming < 1)
+        session.members["muted"]?.mentionCount = 1
+        let after = try row()
+        #expect(after.row.muted && after.emphasized && after.dimming == 1)
+        #expect(after.row.mentions == 1)
+        #expect(UserStatusValue.outOfOffice.title == "Out of Office")
+    }
+
     @Test func teamTilesCarryTheMutedFlag() {
         let session = Fixture.session()
         session.setMuted(teamId: "t2", true)
