@@ -11,7 +11,7 @@ import Testing
         let allowed = client.cacheID
         store.fetcher = { _, client in
             guard client?.cacheID == allowed else { throw APIError.invalidResponse }
-            return TestImages.png(seed: "image")
+            return (TestImages.png(seed: "image"), nil)
         }
         #expect(await store.image(for: url, client: Fixture.session().client, maxPixel: 32) == nil)
         #expect(await store.image(for: url, client: client, maxPixel: 32) != nil)

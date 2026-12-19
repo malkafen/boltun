@@ -12,11 +12,11 @@ final class ImageStore {
     private let cache = NSCache<NSString, NSImage>()
     private var inflight: [String: Task<DecodedImage?, Never>] = [:]
     private let failures = NSCache<NSString, NSDate>()
-    var fetcher: @Sendable (URL, APIClient?) async throws -> Data = { url, client in
-        if let client { return try await client.data(at: url) }
+    var fetcher: @Sendable (URL, APIClient?) async throws -> (Data, HTTPURLResponse?) = { url, client in
+        if let client { return try await client.dataWithResponse(at: url) }
         let (data, response) = try await ImageStore.publicSession.data(from: url)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw APIError.invalidResponse }
-        return data
+        return (data, http)
     }
 
     init(costLimit: Int = 96 << 20) {
@@ -56,9 +56,15 @@ final class ImageStore {
         }
         let authorized = Self.authorizedClient(for: url, client: client)
         let fetch = fetcher
-        let task = Task<DecodedImage?, Never> {
-            guard let data = try? await fetch(url, authorized) else { return nil }
-            return await Task.detached(priority: .utility) { ImageDecoder.decode(data, maxPixel: maxPixel) }.value
+        let task = Task.detached(priority: .utility) { () -> DecodedImage? in
+            let entry = authorized?.imageCacheEntry(for: url)
+            if let data = await entry?.read(), let decoded = ImageDecoder.decode(data, maxPixel: maxPixel) {
+                return decoded
+            }
+            guard let (data, response) = try? await fetch(url, authorized),
+                  let decoded = ImageDecoder.decode(data, maxPixel: maxPixel) else { return nil }
+            if let entry, let response, response.url == url { await entry.store(data, response: response) }
+            return decoded
         }
         inflight[key] = task
         let image = await task.value?.makeImage()

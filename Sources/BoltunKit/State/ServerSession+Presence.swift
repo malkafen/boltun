@@ -7,9 +7,13 @@ extension ServerSession {
         for channelId in sidebar.flatMap(\.channelIds) {
             if let partner = channels[channelId]?.directPartnerId(me: myId) { ids.insert(partner) }
         }
-        if let channelId = currentChannelId {
-            for post in timelinePosts(channelId: channelId).suffix(presenceRecentPostLimit) where post.overrideUsername == nil {
-                ids.insert(post.userId)
+        if let channelId = currentChannelId, let timeline = timelines[channelId] {
+            var remaining = presenceRecentPostLimit
+            for id in timeline.postIds.reversed() {
+                guard remaining > 0 else { break }
+                guard let post = posts[id], belongsInTimeline(post) else { continue }
+                remaining -= 1
+                if post.overrideUsername == nil { ids.insert(post.userId) }
             }
         }
         for rootId in threads.keys {
