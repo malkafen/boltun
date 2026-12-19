@@ -8,6 +8,7 @@ This changelog lists user-visible changes in Boltun. It follows
 
 ### Added
 
+- Share selected conversations with a read-only agent using an expiring link. Choose history, new messages or triggers.
 - Expand previous message versions, copy their text or review it in the editor before saving.
 - Create public and private channels, add team members and start or reopen group conversations.
 - Click a channel row to open a joined channel or see its details before joining.

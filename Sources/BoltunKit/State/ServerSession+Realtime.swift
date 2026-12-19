@@ -110,6 +110,7 @@ extension ServerSession {
         case WebSocketEventType.channelUpdated:
             if let channel = event.embedded(Channel.self, "channel") {
                 channels[channel.id] = channel
+                agentReader?.revalidate()
             } else {
                 Task { await self.refreshChannel(event.channelId) }
             }
@@ -118,6 +119,7 @@ extension ServerSession {
             if var channel = channels[channelId] {
                 channel.deleteAt = event.data["delete_at"]?.doubleValue.map { Int64(clamping: $0) } ?? now().mattermostMillis
                 channels[channelId] = channel
+                agentReader?.revalidate()
             }
         case WebSocketEventType.channelMemberUpdated:
             if let member = event.embedded(ChannelMember.self, "channelMember") {
@@ -189,6 +191,7 @@ extension ServerSession {
             if ephemeralPosts.contains(where: { $0.id == post.id }) { receiveEphemeral(event) }
             return
         }
+        agentReader?.remove(post.id, includingReplies: false)
         readStatusActivity(channelId: post.channelId, userId: post.userId)
         guard posts[post.id] != nil || timelines[post.channelId]?.loaded == true else { return }
         var merged = post
@@ -245,6 +248,7 @@ extension ServerSession {
         let channelType = channel?.type ?? ChannelType(rawValue: event.string("channel_type") ?? "") ?? .open
         let mentioned = !myId.isEmpty && mentions.contains(myId) && !ignoresMention(in: post, channelType: channelType)
         let ownPost = post.userId == myId && !post.isFromWebhook
+        if isNew { agentReader?.receive(post) }
         let fromOthers = isNew && !ownPost && !post.isDeleted && !post.isSilentNotification
         receive(post: post)
         if ownPost {
