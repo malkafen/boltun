@@ -135,6 +135,10 @@ final class Workspace {
 
     var composerCount: Int { composers.count }
 
+    func isEditing(postId: String) -> Bool {
+        composers.values.contains { $0.editingPostId == postId }
+    }
+
     var threadRootId: String? {
         if case .thread(let id) = rightPane { return id }
         return nil

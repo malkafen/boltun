@@ -282,7 +282,7 @@ struct MessageRow: View, Equatable {
                 if post.isEdited {
                     let timestamp = TimeFormatting.full(post.editAt.mattermostDate, calendar: workspace.calendar)
                     if workspace.session.canViewEditHistory(of: post) {
-                        Button("Edited") { editHistory = EditHistoryTarget(id: post.id, account: workspace.session.client.cacheID) }
+                        Button("Edited") { editHistory = EditHistoryTarget(id: post.id, account: workspace.session.client.cacheID, inThread: inThread) }
                             .buttonStyle(.plain)
                             .scaledFont(10.5)
                             .foregroundStyle(Theme.link)
@@ -415,7 +415,7 @@ struct MessageRow: View, Equatable {
         if model.isMine && !model.isSystem {
             Button("Edit") { workspace.beginEdit(post) }
             if workspace.session.canViewEditHistory(of: post) {
-                Button("View Edit History") { editHistory = EditHistoryTarget(id: post.id, account: workspace.session.client.cacheID) }
+                Button("View Edit History") { editHistory = EditHistoryTarget(id: post.id, account: workspace.session.client.cacheID, inThread: inThread) }
             }
         }
         if workspace.session.canSavePost(post) {

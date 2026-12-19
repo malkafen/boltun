@@ -72,6 +72,7 @@ or [benchmark scripts](scripts/bench/run.sh).
 - See edits, deletions, reactions, typing indicators and availability in real time. Set your own status from the sidebar.
 - Click a participant avatar beside the reply count to see their profile. Click the reply count to open the thread. You can also open profiles from the reaction menu, **View All Reactions** and the acknowledgements list.
 - Click **Edited** on your own message or choose **View Edit History** to see the current text and previous versions, newest first. Availability depends on your server and permissions.
+- In **Edit History**, click a version’s date to expand or collapse it. Choose **Copy Text** or **Use Text in Editor** to review an earlier message. Press Enter to save or Esc to cancel. Your existing draft returns either way, and attachments stay unchanged.
 - Open replies in a side pane or turn off **Collapsed reply threads** in Settings to read them inline.
 - Choose **Save for Later** on a message or reply. Open the bookmark next to **Find channel** to browse saved messages across teams on this server, jump to the original or remove a bookmark. Saves sync with Mattermost. Older saved messages and search results beyond the loaded history open in the thread pane.
 - Follow or unfollow a thread from its footer or the message menu. Depending on your notification settings, Boltun follows threads automatically when someone mentions you, uses `@channel` or `@all`, or matches one of your keywords.

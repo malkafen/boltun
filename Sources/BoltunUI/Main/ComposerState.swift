@@ -404,13 +404,27 @@ final class ComposerState {
 
     func beginEditing(_ post: Post) {
         guard !session.isPending(postId: post.id), !post.isDeleted else { return }
-        if editingPostId == nil { draftBeforeEdit = text }
-        editingPostId = post.id
         if let failed = failedEdits.removeValue(forKey: post.id), failed.original == post.message {
-            replaceText(failed.draft)
+            startEdit(postId: post.id, message: failed.draft)
         } else {
-            replaceText(post.message)
+            startEdit(postId: post.id, message: post.message)
         }
+    }
+
+    func beginHistoryEdit(_ post: Post, message: String) -> Bool {
+        guard account == session.client.cacheID, session.canViewEditHistory(of: post),
+              post.channelId == target.channelId, !target.isThread || post.threadId == target.rootId,
+              !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, post.message != message,
+              editingPostId == nil, failedEdits[post.id] == nil, pendingSends == 0,
+              !isPreviewing, !burnOnRead, !isExecutingCommand else { return false }
+        startEdit(postId: post.id, message: message)
+        return true
+    }
+
+    private func startEdit(postId: String, message: String) {
+        if editingPostId == nil { draftBeforeEdit = text }
+        editingPostId = postId
+        replaceText(message)
         requestFocus()
     }
 
