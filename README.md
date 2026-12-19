@@ -14,6 +14,8 @@ In a [three-server benchmark](docs/benchmark.md), Boltun 0.7.0 used **54 MB of m
 |:--:|:--:|
 | <img src="docs/screenshots/thread.png" alt="A reply thread open next to the channel, with a markdown table and a Swift code block" width="420"> | <img src="docs/screenshots/image-viewer.png" alt="An image opened in the zoomable viewer window with zoom, copy, open and download controls" width="420"> |
 
+[View a profile from a direct message](docs/screenshots/direct.png)
+
 ## Benchmark: Boltun vs Mattermost Desktop
 
 Boltun is a lightweight alternative to Mattermost Desktop. Its interface is built in Swift with SwiftUI and AppKit.
