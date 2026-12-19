@@ -80,6 +80,7 @@ struct LeftRail: View {
             Rectangle().fill(Theme.separator).frame(width: 32, height: 1).padding(.vertical, 10)
             if let session = currentSession {
                 TeamList(session: session)
+                    .id(ObjectIdentifier(session))
             } else {
                 Spacer()
             }
@@ -231,27 +232,28 @@ struct TeamTile: View, Equatable {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: 3, topTrailingRadius: 3)
-                .fill(tile.muted && !tile.selected ? Color.white.opacity(0.35) : Color.white)
-                .frame(width: 4, height: indicatorHeight)
-                .animation(.easeOut(duration: 0.12), value: indicatorHeight)
-            Spacer(minLength: 0)
-            Button(action: action) {
+        Button(action: action) {
+            HStack(spacing: 0) {
+                UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: 3, topTrailingRadius: 3)
+                    .fill(tile.muted && !tile.selected ? Color.white.opacity(0.35) : Color.white)
+                    .frame(width: 4, height: indicatorHeight)
+                    .animation(.easeOut(duration: 0.12), value: indicatorHeight)
+                Spacer(minLength: 0)
                 icon
                     .frame(width: 40, height: 40)
                     .clipShape(RoundedRectangle(cornerRadius: tile.selected || hovering ? 12 : 16))
                     .opacity(tile.muted && !tile.selected ? 0.5 : (tile.selected || hovering ? 1 : 0.8))
                     .overlay(alignment: .topTrailing) { badge.offset(x: 7, y: -5) }
                     .overlay(alignment: .bottomTrailing) { mutedIndicator.offset(x: 5, y: 4) }
-                    .contentShape(Rectangle())
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
-            .onHover { hovering = $0 }
-            .help(tile.tooltip)
-            Spacer(minLength: 0)
+            .frame(width: LeftRail.width, height: 44)
+            .contentShape(Rectangle())
         }
-        .frame(width: LeftRail.width, height: 44)
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(tile.tooltip)
+        .accessibilityLabel(tile.name)
     }
 
     var icon: some View {

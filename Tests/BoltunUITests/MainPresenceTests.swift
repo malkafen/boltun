@@ -118,8 +118,9 @@ import Testing
     }
 
     @Test func myStatusMenuReflectsSession() {
-        let session = Fixture.session()
-        let menu = MyStatusMenu(session: session)
+        let workspace = Fixture.workspace()
+        let session = workspace.session
+        let menu = MyStatusMenu(workspace: workspace)
         #expect(menu.status == .offline)
         #expect(menu.avatarURL?.absoluteString.contains("users/me/image") == true)
         session.statuses["me"] = .dnd

@@ -133,10 +133,11 @@ import Testing
     }
 
     @Test func mutedRowIsDimUntilAMentionArrives() throws {
-        let session = Fixture.session()
+        let workspace = Fixture.workspace()
+        let session = workspace.session
         func row() throws -> SidebarRow {
             let model = try #require(SidebarRowModel.make(channelId: "muted", session: session))
-            return SidebarRow(row: model, client: session.client, action: {})
+            return SidebarRow(row: model, workspace: workspace, action: {})
         }
         let before = try row()
         #expect(!before.emphasized && before.dimming < 1)

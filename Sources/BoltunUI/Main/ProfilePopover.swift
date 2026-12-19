@@ -8,6 +8,7 @@ struct ProfileAnchor: Hashable, Sendable {
         case intro
         case channel
         case thread
+        case sidebar
         case search
         case members
     }
