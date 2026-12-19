@@ -187,6 +187,8 @@ import Testing
     @Test func directPartner() {
         let direct = Channel(id: "d", type: .direct, name: "me__you")
         #expect(direct.directPartnerId(me: "me") == "you")
+        #expect(direct.directPartnerId(me: "other") == nil)
+        #expect(Channel(id: "s", type: .direct, name: "me__").directPartnerId(me: "me") == nil)
         #expect(direct.directPartnerId(me: "you") == "me")
         #expect(Channel(id: "s", type: .direct, name: "me__me").directPartnerId(me: "me") == "me")
         #expect(Channel(id: "m", type: .direct, name: "broken").directPartnerId(me: "me") == nil)

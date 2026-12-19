@@ -88,9 +88,9 @@ public struct Channel: Codable, Hashable, Identifiable, Sendable {
     public func directPartnerId(me: String) -> String? {
         guard type == .direct else { return nil }
         let ids = name.components(separatedBy: "__")
-        guard ids.count == 2 else { return nil }
-        if ids[0] == me && ids[1] == me { return me }
-        return ids.first { $0 != me }
+        guard ids.count == 2, !ids[0].isEmpty, !ids[1].isEmpty else { return nil }
+        if ids[0] == me { return ids[1] }
+        return ids[1] == me ? ids[0] : nil
     }
 }
 

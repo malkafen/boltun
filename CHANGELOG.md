@@ -14,6 +14,7 @@ This changelog lists user-visible changes in Boltun. It follows
 - Preview Markdown, quote a message and forward a link with an optional comment.
 - Type `/` to browse and run commands from the current Mattermost server.
 - View the edit history of your own messages and set reminders for posts and replies.
+- Open profiles from direct message headers and introductions. Click conversation titles for options, descriptions for details and muted bells to unmute.
 - Mark a channel message as unread and sync the read position across devices.
 
 ### Changed

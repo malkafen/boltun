@@ -485,9 +485,13 @@ struct ChannelIntro: View {
         if let channel = session.channels[channelId] {
             let name = session.displayName(channel: channel)
             VStack(alignment: .leading, spacing: 6) {
-                Text(name)
-                    .scaledFont(22, weight: .bold)
-                    .foregroundStyle(Theme.textPrimary)
+                if let profile = ProfilePresentation.direct(channel, me: session.myId, surface: .intro) {
+                    DirectProfileButton(workspace: workspace, channel: channel, profile: profile)
+                } else {
+                    Text(name)
+                        .scaledFont(22, weight: .bold)
+                        .foregroundStyle(Theme.textPrimary)
+                }
                 Text(ChannelIntro.text(for: channel, name: name))
                     .scaledFont(13)
                     .foregroundStyle(Theme.textSecondary)
