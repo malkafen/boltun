@@ -89,6 +89,7 @@ struct MessageRow: View, Equatable {
     @State private var reminderConfirmation: Date?
     @State private var allReactionsTab = ReactionTab.all
     @State private var editHistory: EditHistoryTarget?
+    @State private var pinnedPostsShown = false
     @Environment(\.fontScale) private var fontScale
 
     init(model: MessageRowModel, workspace: Workspace, inThread: Bool = false, highlighted: Bool = false, hovering: Bool = false) {
@@ -111,6 +112,7 @@ struct MessageRow: View, Equatable {
         HStack(alignment: .top, spacing: 10) {
             gutter
             VStack(alignment: .leading, spacing: 3) {
+                if !post.isDeleted && (post.isPinned || showsSaved) { markers }
                 if !model.isContinuation { header }
                 if let reply = model.replyContext { ReplyIndicator(context: reply) { open(thread: reply.rootId) } }
                 if let burn = model.burnOnRead, burn.showsPlaceholder {
@@ -156,13 +158,6 @@ struct MessageRow: View, Equatable {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if workspace.session.savedPostIds.contains(post.id), workspace.session.canSavePost(post) {
-                Image(systemName: "bookmark.fill")
-                    .scaledFont(12)
-                    .foregroundStyle(Theme.link)
-                    .accessibilityLabel("Saved for Later")
-                    .padding(.top, 4)
-            }
             if model.isContinuation, let readStatus = model.readStatus {
                 ReadStatusIndicator(model: readStatus).padding(.top, 4)
             }
@@ -200,15 +195,12 @@ struct MessageRow: View, Equatable {
                 .foregroundStyle(Theme.textSecondary)
                 .frame(width: 36, height: 22)
         } else if model.isContinuation {
-            Text(model.timeText.replacingOccurrences(of: " AM", with: "").replacingOccurrences(of: " PM", with: ""))
+            timestamp
                 .scaledFont(10)
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
                 .fixedSize()
                 .frame(width: 36, alignment: .trailing)
                 .padding(.top, 3)
                 .opacity(hovering ? 1 : 0)
-                .help(model.fullTimeText)
         } else {
             profileTrigger(.avatar) {
                 Avatar(url: model.avatarURL, client: workspace.session.client, name: model.authorName, size: 36, status: model.authorStatus, statusRing: Theme.content)
@@ -242,10 +234,7 @@ struct MessageRow: View, Equatable {
                     .padding(.vertical, 1)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.1)))
             }
-            Text(model.timeText)
-                .scaledFont(11.5)
-                .foregroundStyle(Theme.textSecondary)
-                .help(model.fullTimeText)
+            timestamp.scaledFont(11.5)
             if let readStatus = model.readStatus { ReadStatusIndicator(model: readStatus) }
             PostPriorityBadge(level: model.priority)
             if let burn = model.burnOnRead {
@@ -255,13 +244,82 @@ struct MessageRow: View, Equatable {
                     BurnOnReadBadge(model: burn) { workspace.burnOnReadActivated(burn) }
                 }
             }
-            if post.isPinned {
-                Label("Pinned", systemImage: "pin.fill")
-                    .labelStyle(.titleAndIcon)
-                    .scaledFont(10.5, weight: .medium)
-                    .foregroundStyle(Theme.away)
+        }
+    }
+
+    var canOpenTimestamp: Bool {
+        !post.id.isEmpty && !post.isDeleted && post.pendingPostId != post.id && !workspace.session.isPending(postId: post.id)
+    }
+
+    func openTimestamp() async {
+        guard canOpenTimestamp else { return }
+        await workspace.jump(to: post)
+    }
+
+    var timestamp: some View {
+        let text = model.isContinuation
+            ? model.timeText.replacingOccurrences(of: " AM", with: "").replacingOccurrences(of: " PM", with: "")
+            : model.timeText
+        return Group {
+            if canOpenTimestamp {
+                Button(text) { Task { await openTimestamp() } }
+                    .buttonStyle(.plain)
+                    .pointerStyle(.link)
+                    .accessibilityLabel("Jump to message at \(model.fullTimeText)")
+                    .help("\(model.fullTimeText) · Jump to message")
+            } else {
+                Text(text).help(model.fullTimeText)
             }
         }
+        .lineLimit(1)
+        .foregroundStyle(Theme.textSecondary)
+    }
+
+    var showsSaved: Bool {
+        workspace.session.savedPostIds.contains(post.id) && workspace.session.canSavePost(post)
+    }
+
+    func openSaved() {
+        guard showsSaved, workspace.rightPane != .savedPosts else { return }
+        workspace.toggleSavedPosts()
+    }
+
+    func preparePinnedPosts() async -> Bool {
+        guard post.isPinned, !post.isDeleted else { return false }
+        if workspace.session.currentChannelId != post.channelId {
+            await workspace.select(channelId: post.channelId)
+        }
+        return !Task.isCancelled && workspace.session.currentChannelId == post.channelId
+    }
+
+    var markers: some View {
+        HStack(spacing: 10) {
+            if post.isPinned {
+                Button {
+                    Task { pinnedPostsShown = await preparePinnedPosts() }
+                } label: {
+                    Label("Pinned", systemImage: "pin.fill").foregroundStyle(Theme.away)
+                }
+                .help("Open pinned messages")
+                .onChange(of: workspace.session.currentChannelId) { _, id in
+                    if id != post.channelId { pinnedPostsShown = false }
+                }
+                .popover(isPresented: $pinnedPostsShown, arrowEdge: .bottom) {
+                    PinnedPostsPopover(workspace: workspace, channelId: post.channelId) { pinnedPostsShown = false }
+                        .id(workspace.session.client.cacheID)
+                }
+            }
+            if showsSaved {
+                Button(action: openSaved) {
+                    Label("Saved", systemImage: "bookmark.fill").foregroundStyle(Theme.link)
+                }
+                .help("Open saved messages")
+            }
+        }
+        .buttonStyle(.plain)
+        .labelStyle(.titleAndIcon)
+        .scaledFont(10.5, weight: .medium)
+        .pointerStyle(.link)
     }
 
     @ViewBuilder var content: some View {
