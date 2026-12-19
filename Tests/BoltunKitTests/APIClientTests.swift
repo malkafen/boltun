@@ -114,13 +114,13 @@ import Testing
     }
 
     @Test func dataAtURLUsesAuthHeaders() async throws {
-        transport.on("GET", "/files/raw", FakeResponse(body: Data([1, 2, 3])))
-        let data = try await client().data(at: URL(string: "https://chat.example.com/files/raw")!)
+        transport.on("GET", "/api/v4/files/raw", FakeResponse(body: Data([1, 2, 3])))
+        let data = try await client().data(at: URL(string: "https://chat.example.com/api/v4/files/raw")!)
         #expect(data == Data([1, 2, 3]))
         let request = try #require(transport.requests.last)
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer tok")
         #expect(request.value(forHTTPHeaderField: "X-Requested-With") == "XMLHttpRequest")
-        _ = try await client(token: nil).data(at: URL(string: "https://chat.example.com/files/raw")!)
+        _ = try await client(token: nil).data(at: URL(string: "https://chat.example.com/api/v4/files/raw")!)
         #expect(transport.requests.last?.value(forHTTPHeaderField: "Authorization") == nil)
     }
 
@@ -166,5 +166,35 @@ import Testing
         let transport = URLSessionTransport(session: URLSession(configuration: configuration))
         let client = APIClient(baseURL: URL(string: "http://127.0.0.1:9")!, transport: transport)
         await #expect(throws: APIError.self) { try await client.ping() }
+    }
+}
+
+extension APIClientTests {
+    @Test func rejectsForeignRequestsBeforeTransport() async {
+        let api = client(base: "https://chat.example.com/a")
+        for raw in [
+            "https://chat.example.com/b/api/v4/files/x", "https://chat.example.com/a/api/v40/files/x",
+            "https://other.example.com/a/api/v4/files/x", "https://chat.example.com:8443/a/api/v4/files/x",
+            "http://chat.example.com/a/api/v4/files/x", "https://user@chat.example.com/a/api/v4/files/x",
+            "https://chat.example.com/a/api/v4/%2e%2e/files", "https://chat.example.com/a/api/v4/files/a%2fb",
+            "https://chat.example.com/a/api/v4/files/a%5cb", "https://chat.example.com/a/api/v4/files/%252f"
+        ] {
+            let url = URL(string: raw)!
+            await #expect(throws: APIError.invalidResponse) { try await api.data(at: url) }
+            var request = api.request(.post, "posts", body: Data("example".utf8))
+            request.url = url
+            await #expect(throws: APIError.invalidResponse) { try await api.perform(request) }
+        }
+        #expect(transport.requests.isEmpty)
+    }
+
+    @Test func rejectsRedirects() async throws {
+        let url = client().url("users/login")
+        let session = URLSessionTransport.makeSession()
+        let task = session.dataTask(with: url)
+        let response = try #require(HTTPURLResponse(url: url, statusCode: 307, httpVersion: nil, headerFields: nil))
+        let target = URLRequest(url: URL(string: "https://other.example.com/api/v4/users/login")!)
+        let redirect = await RejectRedirects.shared.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: target)
+        #expect(redirect == nil)
     }
 }

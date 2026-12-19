@@ -53,7 +53,7 @@ public final class LoginViewModel {
     }
 
     public var canSubmit: Bool {
-        guard !isWorking else { return false }
+        guard server != nil, !isWorking else { return false }
         switch step {
         case .credentials: return !loginId.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty
         case .mfa: return !mfaCode.trimmingCharacters(in: .whitespaces).isEmpty
@@ -115,6 +115,10 @@ public final class LoginViewModel {
         }
         do {
             let callback = try await authenticator.authenticate(url: provider.loginURL(server: server.url), callbackScheme: SSOProvider.callbackScheme)
+            guard self.server?.url == server.url, !Task.isCancelled else {
+                errorMessage = "Server changed. Reopen the login window."
+                return false
+            }
             let credentials = try SSOError.parse(callback: callback).get()
             try await model.login(serverId: serverId, accessToken: credentials.token)
             return true

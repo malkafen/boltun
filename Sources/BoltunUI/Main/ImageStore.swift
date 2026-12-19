@@ -7,16 +7,12 @@ import UniformTypeIdentifiers
 @MainActor
 final class ImageStore {
     static let shared = ImageStore()
-    private static let publicSession = URLSessionTransport.makeSession()
 
     private let cache = NSCache<NSString, NSImage>()
     private var inflight: [String: Task<DecodedImage?, Never>] = [:]
     private let failures = NSCache<NSString, NSDate>()
-    var fetcher: @Sendable (URL, APIClient?) async throws -> (Data, HTTPURLResponse?) = { url, client in
-        if let client { return try await client.dataWithResponse(at: url) }
-        let (data, response) = try await ImageStore.publicSession.data(from: url)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw APIError.invalidResponse }
-        return (data, http)
+    var fetcher: @Sendable (URL, APIClient) async throws -> (Data, HTTPURLResponse?) = { url, client in
+        try await client.dataWithResponse(at: url)
     }
 
     init(costLimit: Int = 96 << 20) {
@@ -26,14 +22,21 @@ final class ImageStore {
     }
 
     static func key(_ url: URL, client: APIClient?, maxPixel: CGFloat) -> String {
-        let scope = authorizedClient(for: url, client: client)?.cacheID.uuidString ?? "public"
+        let scope = client?.cacheID.uuidString ?? "none"
         return "\(scope)#\(Int(maxPixel))#\(url.absoluteString)"
     }
 
     static func authorizedClient(for url: URL, client: APIClient?) -> APIClient? {
-        guard let client else { return nil }
-        let base = client.baseURL
-        guard url.scheme == base.scheme, url.host() == base.host(), url.port == base.port else { return nil }
+        guard let client, client.ownsAPIURL(url) else { return nil }
+        let parts = url.path(percentEncoded: true).dropFirst(client.apiBase.path(percentEncoded: true).count + 1).split(separator: "/")
+        guard parts.count == 2 || parts.count == 3 else { return nil }
+        switch parts[0] {
+        case "files":
+            guard parts.count == 2 || parts[2] == "preview" || parts[2] == "thumbnail" else { return nil }
+        case "users", "teams", "emoji":
+            guard parts.count == 3, parts[2] == "image" else { return nil }
+        default: return nil
+        }
         return client
     }
 
@@ -47,6 +50,7 @@ final class ImageStore {
     }
 
     func image(for url: URL, client: APIClient?, maxPixel: CGFloat) async -> NSImage? {
+        guard let authorized = Self.authorizedClient(for: url, client: client) else { return nil }
         let key = Self.key(url, client: client, maxPixel: maxPixel)
         if let hit = cache.object(forKey: key as NSString) { return hit }
         if let failedAt = failures.object(forKey: key as NSString), -failedAt.timeIntervalSinceNow < 60 { return nil }
@@ -54,10 +58,9 @@ final class ImageStore {
             guard let decoded = await running.value else { return nil }
             return cache.object(forKey: key as NSString) ?? decoded.makeImage()
         }
-        let authorized = Self.authorizedClient(for: url, client: client)
         let fetch = fetcher
         let task = Task.detached(priority: .utility) { () -> DecodedImage? in
-            let entry = authorized?.imageCacheEntry(for: url)
+            let entry = authorized.imageCacheEntry(for: url)
             if let data = await entry?.read(), let decoded = ImageDecoder.decode(data, maxPixel: maxPixel) {
                 return decoded
             }

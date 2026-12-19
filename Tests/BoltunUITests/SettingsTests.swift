@@ -80,7 +80,8 @@ struct SettingsTests {
         #expect(await viewModel.save())
         #expect(harness.model.servers[0].url == URL(string: "http://new.example.com"))
         #expect(harness.credentials.token(for: server.id) == nil)
-        #expect(harness.model.needsLogin.contains(server.id))
+        #expect(harness.model.servers[0].id != server.id)
+        #expect(harness.model.needsLogin == [harness.model.servers[0].id])
     }
 
     @Test func describesServerStatus() async {

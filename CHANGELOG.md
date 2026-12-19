@@ -6,6 +6,13 @@ This changelog lists user-visible changes in Boltun. It follows
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-19
+
+### Security
+
+- Isolate server sessions, credentials and image requests across hosts, ports and installation paths. External Markdown images open on click.
+- Keep pending thread and post navigation with the original session and reject ambiguous server links.
+
 ## [0.10.0] - 2026-12-19
 
 ### Added
@@ -169,7 +176,8 @@ This changelog lists user-visible changes in Boltun. It follows
 - First native macOS release with multiple Mattermost servers, real-time messages, threads,
   search, Markdown, file attachments and desktop notifications.
 
-[Unreleased]: https://github.com/malkafen/boltun/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/malkafen/boltun/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/malkafen/boltun/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/malkafen/boltun/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/malkafen/boltun/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/malkafen/boltun/compare/v0.9.0...v0.9.1

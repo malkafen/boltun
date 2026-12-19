@@ -45,8 +45,10 @@ struct AppRouterTests {
         #expect(shown == 2)
     }
 
-    @Test func publishesCommands() {
-        let router = AppRouter(model: Harness().model)
+    @Test func publishesCommands() async {
+        let harness = await Harness.connected()
+        defer { harness.model.stopAll() }
+        let router = AppRouter(model: harness.model)
         #expect(router.lastCommand == nil)
         router.focusQuickSwitcher()
         #expect(router.lastCommand == AppCommandEvent(sequence: 1, command: .focusQuickSwitcher))
@@ -373,7 +375,7 @@ struct AppRouterDeepLinkTests {
         #expect(harness.model.selectedSession?.currentChannelId == "c4")
         #expect(router.pendingPostId == "p9")
         #expect(router.pendingThreadRootId == "r9")
-        router.pendingThreadRootId = nil
+        _ = router.consumePendingThreadRootId()
         #expect(await router.open(url: URL(string: "mattermost://chat.example.com/team-two/threads/p9")!))
         #expect(router.pendingThreadRootId == "r9")
     }

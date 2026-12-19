@@ -45,7 +45,7 @@ extension Workspace {
     }
 
     func consumePendingRoute(_ router: AppRouter?) async {
-        guard let router else { return }
+        guard let router, router.model.selectedSession === session else { return }
         let postId = router.consumePendingPostId()
         let sequence = postId.map { _ in beginScroll() }
         if let rootId = router.consumePendingThreadRootId() {

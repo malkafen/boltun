@@ -6,11 +6,11 @@ import Testing
 @Suite @MainActor struct ConversationIsolationTests {
     @Test func imageCacheSeparatesAccountsAndTokenChanges() async {
         let store = ImageStore()
-        let url = Fixture.serverURL.appending(path: "image")
+        let url = Fixture.serverURL.appending(path: "api/v4/files/image")
         var client = Fixture.session().client
         let allowed = client.cacheID
         store.fetcher = { _, client in
-            guard client?.cacheID == allowed else { throw APIError.invalidResponse }
+            guard client.cacheID == allowed else { throw APIError.invalidResponse }
             return (TestImages.png(seed: "image"), nil)
         }
         #expect(await store.image(for: url, client: Fixture.session().client, maxPixel: 32) == nil)

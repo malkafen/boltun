@@ -141,7 +141,11 @@ private final class DelayedCredentials: CredentialStore, @unchecked Sendable {
             #expect(app.session(for: id) == nil)
         }
         #expect(!app.isReadingCredentials(for: id))
-        #expect(app.needsLogin.contains(id) == ["logout", "edit", "failedLogin"].contains(action))
+        #expect(app.needsLogin.contains(id) == ["logout", "failedLogin"].contains(action))
+        if action == "edit" {
+            #expect(app.servers[0].id != id)
+            #expect(app.needsLogin == [app.servers[0].id])
+        }
     }
 
     @Test func restartingReadsTheCurrentTokenAndIgnoresAnEarlierPrompt() async throws {

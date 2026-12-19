@@ -30,7 +30,7 @@ public final class AppModel {
     @ObservationIgnored let store: AppStateStoring
     @ObservationIgnored let imageCache: ImageDiskCache?
     @ObservationIgnored let credentials: CredentialStore
-    @ObservationIgnored let transport: HTTPTransport
+    @ObservationIgnored let transport: HTTPTransport?
     @ObservationIgnored let realtimeFactory: ((URL, String) -> RealtimeClient)?
     @ObservationIgnored public var onNotification: ((MentionNotification) -> Void)?
     @ObservationIgnored public var isAppActive: () -> Bool = { true }
@@ -38,7 +38,7 @@ public final class AppModel {
     public init(
         store: AppStateStoring,
         credentials: CredentialStore,
-        transport: HTTPTransport = URLSessionTransport(),
+        transport: HTTPTransport? = nil,
         realtimeFactory: ((URL, String) -> RealtimeClient)? = nil
     ) {
         self.store = store
@@ -303,10 +303,9 @@ public final class AppModel {
 
     public func updateServer(_ server: ServerConfig) {
         guard let index = servers.firstIndex(where: { $0.id == server.id }) else { return }
-        let urlChanged = servers[index].url != server.url
-        servers[index].name = server.name
-        servers[index].url = server.url
-        if urlChanged {
+        if servers[index].url == server.url {
+            servers[index].name = server.name
+        } else {
             clearImages(serverId: server.id)
             discardDrafts(serverId: server.id)
             cancelStartup(server.id)
@@ -314,7 +313,12 @@ public final class AppModel {
             sessions[server.id]?.stop()
             sessions[server.id] = nil
             credentials.removeToken(for: server.id)
-            needsLogin.insert(server.id)
+            needsLogin.remove(server.id)
+            let replacement = ServerConfig(name: server.name, url: server.url)
+            servers[index] = replacement
+            needsLogin.insert(replacement.id)
+            if selectedServerId == server.id { selectedServerId = replacement.id }
+            if settings.lastServerId == server.id { settings.lastServerId = replacement.id }
         }
         persist()
     }

@@ -51,7 +51,7 @@ struct AppDeepLinkTests {
         #expect(link("mattermost://192.168.15.101:8065/a/channels/b")?.match(in: servers)?.server == gamma)
         #expect(link("mattermost://192.168.15.101:8066/a/channels/b")?.match(in: servers)?.server == beta)
         #expect(link("mattermost://192.168.15.101:9999/a")?.match(in: servers) == nil)
-        #expect(link("mattermost://192.168.15.101/a")?.match(in: servers)?.server == beta)
+        #expect(link("mattermost://192.168.15.101/a")?.match(in: servers) == nil)
     }
 
     @Test func matchesWebLinksRespectingPorts() {
@@ -71,5 +71,19 @@ struct AppDeepLinkTests {
     @Test func noMatchForUnknownHost() {
         #expect(link("mattermost://unknown.example.com/team")?.match(in: servers) == nil)
         #expect(DeepLink.defaultPort("ws") == nil)
+    }
+}
+
+extension AppDeepLinkTests {
+    @Test func refusesAmbiguityAndSchemeChanges() {
+        let one = ServerConfig(name: "One", url: URL(string: "https://chat.example.com:8443")!)
+        let two = ServerConfig(name: "Two", url: URL(string: "https://chat.example.com:9443")!)
+        let route = link("mattermost://chat.example.com/team/pl/post")
+        #expect(route?.match(in: [one, two]) == nil)
+        #expect(route?.match(in: [two, one, alpha]) == nil)
+        #expect(link("http://chat.example.com/team/pl/post")?.match(in: [alpha]) == nil)
+        #expect(link("boltun://chat.example.com:9443/team/pl/post")?.match(in: [one, two])?.server == two)
+        let parent = ServerConfig(name: "Root", url: URL(string: "https://example.org")!)
+        #expect(link("https://example.org/mattermost/team/pl/post")?.match(in: [parent, nested])?.server == nested)
     }
 }
