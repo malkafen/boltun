@@ -380,7 +380,7 @@ struct LiveServerTests {
             let tagged = try await send("@\(user.username) \(marker) tagged")
             try #require(await eventually(timeout: .seconds(15)) { session.posts[tagged] != nil })
             #expect(box.items.isEmpty)
-            #expect(session.unread(channelId: channel.id) == ChannelUnread(unread: false, mentions: 1))
+            #expect(session.unread(channelId: channel.id) == ChannelUnread(unread: true, mentions: 1))
             try #require(await session.setMuted(channelId: channel.id, false))
             try #require(!session.isMuted(channelId: channel.id))
             let control = try await send("@\(user.username) \(marker) unmuted")

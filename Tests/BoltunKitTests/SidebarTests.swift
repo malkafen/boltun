@@ -110,7 +110,7 @@ import Testing
         #expect(SidebarBuilder.unread(channel: busy, member: ChannelMember(channelId: "c", userId: "u", msgCount: 10)) == .none)
         #expect(SidebarBuilder.unread(channel: busy, member: ChannelMember(channelId: "c", userId: "u", msgCount: 7, mentionCount: 2)) == ChannelUnread(unread: true, mentions: 2))
         let muted = ChannelMember(channelId: "c", userId: "u", msgCount: 7, mentionCount: 1, notifyProps: ["mark_unread": "mention"])
-        #expect(SidebarBuilder.unread(channel: busy, member: muted) == ChannelUnread(unread: false, mentions: 1))
+        #expect(SidebarBuilder.unread(channel: busy, member: muted) == ChannelUnread(unread: true, mentions: 1))
     }
 
     @Test func alphabeticalTiesBreakById() {

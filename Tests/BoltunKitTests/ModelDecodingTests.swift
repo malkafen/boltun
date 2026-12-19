@@ -316,7 +316,9 @@ import Testing
     @Test func statusAndPreference() throws {
         let status = try Fixtures.decode(UserStatus.self, ["user_id": "u", "status": "dnd", "manual": true, "last_activity_at": 5, "dnd_end_time": 0])
         #expect(status == UserStatus(userId: "u", status: .dnd, manual: true, lastActivityAt: 5))
-        let unknown = try Fixtures.decode(UserStatus.self, ["user_id": "u", "status": "ooo"])
+        let outOfOffice = try Fixtures.decode(UserStatus.self, ["user_id": "u", "status": "ooo"])
+        #expect(outOfOffice.status == .outOfOffice)
+        let unknown = try Fixtures.decode(UserStatus.self, ["user_id": "u", "status": "unknown"])
         #expect(unknown.status == .offline)
         let preference = try Fixtures.decode(Preference.self, ["user_id": "u", "category": "display_settings", "name": "name_format", "value": "full_name"])
         #expect(preference == Preference(userId: "u", category: "display_settings", name: "name_format", value: "full_name"))

@@ -123,7 +123,6 @@ extension ServerSession {
             if let member = event.embedded(ChannelMember.self, "channelMember") {
                 if member.userId == myId {
                     members[member.channelId] = member
-                    resetQuietMentions(channelId: member.channelId)
                 }
                 applyRosterChange(member)
             }
@@ -239,20 +238,15 @@ extension ServerSession {
         let isNew = posts[post.id] == nil && !deletedPostIds.contains(post.id)
         clearTyping(channelId: post.channelId, parentId: post.rootId, userId: post.userId)
         let mentions = event.embedded([String].self, "mentions") ?? []
-        let mentioned = !myId.isEmpty && mentions.contains(myId)
         let eventTeamId = event.string("team_id").flatMap(\.nonEmpty) ?? event.broadcast.teamId.nonEmpty ?? ""
         let channel = channels[post.channelId]
         let teamId = channel.flatMap { $0.teamId.nonEmpty } ?? eventTeamId
-        let fromOthers = isNew && post.userId != myId
-        if fromOthers, !teamId.isEmpty, !loadedTeams.contains(teamId) {
-            var unread = teamUnreads[teamId] ?? TeamUnread(teamId: teamId)
-            unread.msgCount += 1
-            if post.rootId.isEmpty { unread.msgCountRoot += 1 }
-            if mentioned { unread.mentionCount += 1 }
-            teamUnreads[teamId] = unread
-        }
+        let channelType = channel?.type ?? ChannelType(rawValue: event.string("channel_type") ?? "") ?? .open
+        let mentioned = !myId.isEmpty && mentions.contains(myId) && !ignoresMention(in: post, channelType: channelType)
+        let ownPost = post.userId == myId && !post.isFromWebhook
+        let fromOthers = isNew && !ownPost && !post.isDeleted && !post.isSilentNotification
         receive(post: post)
-        if post.userId == myId {
+        if ownPost {
             if isNew { ownPostCreated(channelId: post.channelId) }
         } else {
             readStatusActivity(channelId: post.channelId, userId: post.userId)
@@ -261,13 +255,21 @@ extension ServerSession {
         if event.data["set_online"]?.boolValue == true { markActive(userId: post.userId) }
         let membershipUnknown = fromOthers && members[post.channelId] == nil
         if membershipUnknown || (channel == nil && (teamId.isEmpty || loadedTeams.contains(teamId))) {
+            let generation = lifecycleGeneration
             Task {
+                guard generation == self.lifecycleGeneration else { return }
                 await self.refreshChannel(post.channelId)
-                if membershipUnknown { self.notifyIfNeeded(post: post, event: event, teamId: teamId, mentioned: mentioned) }
+                guard membershipUnknown, generation == self.lifecycleGeneration, self.members[post.channelId] != nil,
+                      !self.deletedPostIds.contains(post.id) else { return }
+                let resolvedTeam = self.channels[post.channelId]?.teamId.nonEmpty ?? teamId
+                let type = self.channels[post.channelId]?.type ?? channelType
+                let counts = mentioned && !self.ignoresMention(in: post, channelType: type)
+                self.incrementUnloadedTeam(for: post, teamId: resolvedTeam, channelType: type, mentioned: counts)
+                self.notifyIfNeeded(post: post, event: event, teamId: resolvedTeam, mentioned: counts)
             }
         }
-        guard fromOthers else { return }
-        let channelType = channel?.type ?? ChannelType(rawValue: event.string("channel_type") ?? "") ?? .open
+        guard fromOthers, !membershipUnknown else { return }
+        incrementUnloadedTeam(for: post, teamId: teamId, channelType: channelType, mentioned: mentioned)
         let viewing = currentChannelId == post.channelId && isAppActive()
         if viewing {
             Task {
@@ -275,22 +277,42 @@ extension ServerSession {
                       !self.manuallyUnread.contains(post.channelId), self.unreadRequests[post.channelId] == nil else { return }
                 await self.markViewed(channelId: post.channelId)
             }
-        } else if channel != nil, var member = members[post.channelId], mentioned || channelType.isDirectOrGroup {
+        } else if channel != nil, var member = members[post.channelId], mentioned || (channelType.isDirectOrGroup && !post.isSystemMessage) {
             member.mentionCount += 1
             if post.rootId.isEmpty { member.mentionCountRoot += 1 }
             members[post.channelId] = member
         }
-        if !viewing { trackQuietMention(post, teamId: teamId) }
-        guard !membershipUnknown else { return }
         notifyIfNeeded(post: post, event: event, teamId: teamId, mentioned: mentioned)
     }
 
+    private func ignoresMention(in post: Post, channelType: ChannelType) -> Bool {
+        guard !channelType.isDirectOrGroup, let me, members[post.channelId] != nil,
+              notifySettings(channelId: post.channelId).ignoresChannelMentions(user: me) else { return false }
+        return ChannelMention.isChannelWideOnly(message: post.message, user: me)
+    }
+
+    private func incrementUnloadedTeam(for post: Post, teamId: String, channelType: ChannelType, mentioned: Bool) {
+        guard !teamId.isEmpty, !loadedTeams.contains(teamId), !channelType.isDirectOrGroup,
+              !isMuted(channelId: post.channelId), ReadStatus.countsTowardsTotal(post) else { return }
+        var unread = teamUnreads[teamId] ?? TeamUnread(teamId: teamId)
+        unread.msgCount += 1
+        if mentioned { unread.mentionCount += 1 }
+        if !post.isReply {
+            unread.msgCountRoot += 1
+            if mentioned { unread.mentionCountRoot += 1 }
+        } else if mentioned {
+            unread.threadMentionCount += 1
+        }
+        teamUnreads[teamId] = unread
+    }
+
     func notifyIfNeeded(post: Post, event: WebSocketEvent, teamId: String, mentioned: Bool) {
-        guard let me else { return }
+        guard let me, let member = members[post.channelId], channels[post.channelId]?.isArchived != true else { return }
         let channel = channels[post.channelId]
         let channelType = channel?.type ?? ChannelType(rawValue: event.string("channel_type") ?? "") ?? .open
-        let viewing = currentChannelId == post.channelId && isAppActive()
-        let member = members[post.channelId]
+        let isThreadReply = collapsedThreads && post.isReply
+        let viewing = isAppActive() && (isThreadReply ? threads[post.rootId] != nil : currentChannelId == post.channelId)
+        let followers = isThreadReply ? event.embedded([String].self, "followers") : nil
         let shouldNotify = NotificationPolicy.shouldNotify(
             post: post,
             channelType: channelType,
@@ -299,11 +321,9 @@ extension ServerSession {
             member: member,
             myStatus: statuses[myId],
             isViewingChannel: viewing,
-            isChannelWideMention: ChannelMention.isChannelWideOnly(message: post.message, user: me),
             isTeamMuted: notificationsSuppressed(teamId: teamId, channelType: channelType),
-            isMembershipUnknown: member == nil,
-            isThreadReply: collapsedThreads && post.isReply,
-            isFollowingThread: followsThread(of: post)
+            isThreadReply: isThreadReply,
+            isFollowingThread: followers?.contains(myId) ?? (mentioned || isFollowing(threadId: post.threadId))
         )
         guard shouldNotify else { return }
         let sender = event.string("sender_name").flatMap(\.nonEmpty).map { $0.hasPrefix("@") ? String($0.dropFirst()) : $0 } ?? displayName(for: post)
@@ -338,7 +358,6 @@ extension ServerSession {
         members[channelId] = member
         manuallyUnread.insert(channelId)
         timelines[channelId]?.lastViewedAtOnOpen = member.lastViewedAt
-        resetQuietMentions(channelId: channelId)
     }
 
     func viewedElsewhere(_ channelIds: [String]) {
@@ -364,24 +383,25 @@ extension ServerSession {
         member.urgentMentionCount = 0
         member.lastViewedAt = max(member.lastViewedAt, channel.lastPostAt)
         members[channelId] = member
-        clearQuietMentions(channelId: channelId)
     }
 
     func refreshChannel(_ channelId: String) async {
         guard !channelId.isEmpty else { return }
+        let generation = lifecycleGeneration
         do {
             async let channelRequest = client.channel(id: channelId)
             async let memberRequest = client.channelMember(channelId: channelId)
             let (channel, member) = try await (channelRequest, memberRequest)
+            guard generation == lifecycleGeneration, channel.id == channelId, member.channelId == channelId, member.userId == myId else { return }
             channels[channelId] = channel
             members[channelId] = member
-            resetQuietMentions(channelId: channelId)
             if let partner = channel.directPartnerId(me: myId) { await ensureUsers([partner]) }
             let teamIds = channel.teamId.isEmpty ? Array(loadedTeams) : [channel.teamId]
             for teamId in teamIds where loadedTeams.contains(teamId) {
                 await reloadCategories(teamId: teamId)
             }
         } catch {
+            guard generation == lifecycleGeneration else { return }
             report(error, silently: true)
         }
     }

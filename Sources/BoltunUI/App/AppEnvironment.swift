@@ -71,7 +71,10 @@ public final class AppEnvironment: AutomationHost {
         guard !launched else { return }
         launched = true
         let dock = self.dock
-        model.isAppActive = { dock.isAppActive }
+        model.isAppActive = { [weak self] in
+            guard dock.isAppActive, let window = self?.mainWindow else { return false }
+            return window.isVisible && !window.isMiniaturized
+        }
         notifications.install()
         if UserDefaults.standard.bool(forKey: DebugCommand.defaultsKey) {
             notifications.onDeliver = { DebugAutomation.appendToLog("notification \($0.channelId) \($0.title): \($0.body)") }
@@ -120,7 +123,10 @@ public final class AppEnvironment: AutomationHost {
     func mainWindowDidBecomeKey() {
         guard launched else { return }
         let model = self.model
-        Task { await model.refreshSelectedReadStatus() }
+        Task {
+            await model.markSelectedChannelViewed()
+            await model.refreshSelectedReadStatus()
+        }
     }
 
     public func handle(url: URL) async {

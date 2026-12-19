@@ -55,7 +55,7 @@ struct StatusDot: View {
             switch status {
             case .online: Circle().fill(Theme.online).padding(1.5)
             case .away: Circle().fill(Theme.away).padding(1.5)
-            case .dnd:
+            case .dnd, .outOfOffice:
                 Circle().fill(Theme.dnd).padding(1.5)
                 Capsule().fill(ring).frame(width: size * 0.45, height: max(1.5, size * 0.14))
             case .offline: Circle().strokeBorder(Theme.offline, lineWidth: 1.5).padding(1.5)
@@ -73,6 +73,7 @@ extension UserStatusValue {
         case .online: return "Online"
         case .away: return "Away"
         case .dnd: return "Do Not Disturb"
+        case .outOfOffice: return "Out of Office"
         case .offline: return "Offline"
         }
     }

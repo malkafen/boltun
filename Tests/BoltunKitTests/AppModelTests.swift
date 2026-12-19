@@ -248,6 +248,7 @@ struct AppHarness {
         await app.startAll()
         let session = try #require(app.selectedSession)
         #expect(session.currentChannelId == "c-town")
+        #expect(await eventually { app.sessions.values.allSatisfy { $0.loadedTeams.contains("t2") } })
         #expect(app.unread(serverId: harness.first.id) == ChannelUnread(unread: true, mentions: 3))
         #expect(app.totalMentions == 6)
         #expect(app.hasUnread)
@@ -258,7 +259,10 @@ struct AppHarness {
         #expect(app.badgeLabel == "99+")
         for session in app.sessions.values {
             session.teamUnreads = [:]
-            for id in Array(session.members.keys) { session.members[id]?.mentionCount = 0 }
+            for id in Array(session.members.keys) {
+                session.members[id]?.mentionCount = 0
+                session.members[id]?.mentionCountRoot = 0
+            }
         }
         #expect(app.totalMentions == 0)
         #expect(app.badgeLabel == "•")

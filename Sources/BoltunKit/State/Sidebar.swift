@@ -36,9 +36,10 @@ public enum SidebarBuilder {
     public static let directMessageLimit = 40
 
     public static func unread(channel: Channel, member: ChannelMember?, collapsedThreads: Bool = false) -> ChannelUnread {
-        guard let member else { return .none }
+        guard let member, !channel.isArchived else { return .none }
         let hasNewMessages = collapsedThreads ? channel.totalMsgCountRoot > member.msgCountRoot : channel.totalMsgCount > member.msgCount
-        return ChannelUnread(unread: hasNewMessages && !member.isMuted, mentions: member.mentionCount)
+        let mentions = collapsedThreads ? member.mentionCountRoot : member.mentionCount
+        return ChannelUnread(unread: mentions > 0 || (hasNewMessages && !member.isMuted), mentions: mentions)
     }
 
     public static func sections(

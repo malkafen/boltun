@@ -303,6 +303,7 @@ struct ReadStatusPlacementTests {
         environment.launch(startSessions: false)
         let channelId = try #require(session.currentChannelId)
         session.members[channelId]?.mentionCount = 3
+        session.members[channelId]?.mentionCountRoot = 3
         environment.appDidBecomeActive()
         try? await Task.sleep(for: .milliseconds(50))
         #expect(session.unread(channelId: channelId).mentions == 3)
