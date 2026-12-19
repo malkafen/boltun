@@ -93,7 +93,6 @@ struct EmptyChannelView: View {
 struct ChannelHeader: View {
     let workspace: Workspace
     let channel: Channel
-    @State private var search = ""
 
     var body: some View {
         let session = workspace.session
@@ -101,11 +100,12 @@ struct ChannelHeader: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    ChannelGlyph(channel: channel, session: session, size: 13)
-                    Text(session.displayName(channel: channel))
-                        .scaledFont(15, weight: .bold)
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
+                    if let profile = ProfilePresentation.direct(channel, me: session.myId, surface: .header) {
+                        DirectProfileButton(workspace: workspace, channel: channel, profile: profile)
+                            .id(channel.id)
+                            .contextMenu { ChannelHeaderActions(workspace: workspace, channel: channel) }
+                    }
+                    ChannelHeaderMenu(workspace: workspace, channel: channel, showsTitle: true)
                     Button {
                         Task { await session.setFavorite(channelId: channel.id, favorite: !favorite) }
                     } label: {
@@ -121,8 +121,14 @@ struct ChannelHeader: View {
                         }
                     }
                     if session.isMuted(channelId: channel.id) {
-                        MutedBellIcon(size: 11.5)
-                            .help("Notifications are muted")
+                        Button {
+                            Task { await session.setMuted(channelId: channel.id, false) }
+                        } label: {
+                            MutedBellIcon(size: 11.5).frame(width: 20, height: 22).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Unmute")
+                        .help(ChannelNotifyLabels.muteTitle(muted: true, isDirect: channel.type.isDirectOrGroup))
                     }
                     PinnedPostsButton(workspace: workspace, channelId: channel.id)
                         .id(channel.id)
@@ -135,19 +141,16 @@ struct ChannelHeader: View {
                 }
                 let subtitle = ChannelHeader.subtitle(for: channel)
                 if !subtitle.isEmpty {
-                    Text(subtitle)
-                        .scaledFont(12)
-                        .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .help(subtitle)
+                    ChannelDescriptionButton(workspace: workspace, channel: channel, subtitle: subtitle)
+                        .id(channel.id)
                 }
             }
+            .layoutPriority(1)
             Spacer(minLength: 12)
             SearchField(text: Binding(get: { workspace.searchQuery }, set: { workspace.searchQuery = $0 }), placeholder: "Search messages", focusRequest: workspace.searchFocusRequest) {
                 Task { await workspace.search() }
             }
-            .frame(width: 230)
+            .frame(minWidth: 105, idealWidth: 230, maxWidth: 230)
         }
         .padding(.horizontal, 18)
         .frame(minHeight: 56)
@@ -159,6 +162,74 @@ struct ChannelHeader: View {
         let header = MessageRenderer.plainText(channel.header).replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
         if !header.isEmpty { return header }
         return channel.purpose.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+    }
+}
+
+struct DirectProfileButton: View {
+    let workspace: Workspace
+    let channel: Channel
+    let profile: ProfilePresentation
+
+    var body: some View {
+        let session = workspace.session
+        let name = session.displayName(channel: channel)
+        let intro = profile.anchor.surface == .intro
+        ProfilePopoverTrigger(workspace: workspace, anchor: profile.anchor, request: profile.request, arrowEdge: .bottom) {
+            HStack(spacing: 10) {
+                Avatar(url: workspace.profileAvatarURL(for: profile.request), client: session.client,
+                       name: name, size: intro ? 36 : 24, status: session.statuses[profile.request.userId] ?? .offline,
+                       statusRing: Theme.content)
+                if intro {
+                    Text(name).scaledFont(22, weight: .bold).foregroundStyle(Theme.textPrimary)
+                }
+            }
+        }
+        .help("View profile for \(name)")
+        .accessibilityLabel("View profile for \(name)")
+        .onDisappear { workspace.profileBinding(for: profile.anchor).wrappedValue = false }
+    }
+}
+
+struct ChannelDescriptionButton: View {
+    let workspace: Workspace
+    let channel: Channel
+    let subtitle: String
+    @State private var expanded = false
+
+    var body: some View {
+        Button { expanded = true } label: {
+            Text(subtitle)
+                .scaledFont(12)
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .pointerStyle(.link)
+        .help(subtitle)
+        .popover(isPresented: $expanded, arrowEdge: .bottom) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(Self.sections(channel), id: \.self) { section in
+                        MessageBody(blocks: MessageRenderer.render(section, context: workspace.markupContext()),
+                                    client: workspace.session.client)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .mentionProfiles(workspace: workspace, anchor: .init(surface: .header, kind: .mention, id: channel.id), channelId: channel.id)
+                .padding(16)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(width: 380)
+            .frame(maxHeight: 320)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    static func sections(_ channel: Channel) -> [String] {
+        let header = channel.header.trimmingCharacters(in: .whitespacesAndNewlines)
+        let purpose = channel.purpose.trimmingCharacters(in: .whitespacesAndNewlines)
+        return [header, purpose == header ? "" : purpose].filter { !$0.isEmpty }
     }
 }
 

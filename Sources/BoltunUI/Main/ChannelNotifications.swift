@@ -185,30 +185,64 @@ struct ChannelNotifyMenuItems: View {
     }
 }
 
-struct ChannelHeaderMenu: View {
+struct ChannelHeaderActions: View {
     let workspace: Workspace
     let channel: Channel
 
     var body: some View {
+        let session = workspace.session
+        if let profile = ProfilePresentation.direct(channel, me: session.myId, surface: .header) {
+            Button("View Profile") { workspace.showProfile(profile.request, anchor: profile.anchor) }
+        } else if channel.type != .direct {
+            Button("Members") { workspace.openMembers() }
+        }
+        if let row = SidebarRowModel.make(channelId: channel.id, session: session) {
+            SidebarContextMenu(workspace: workspace, row: row,
+                               move: .make(channelId: channel.id, isDirect: row.isDirect, sections: session.sidebar))
+        }
+    }
+}
+
+struct ChannelHeaderMenu: View {
+    let workspace: Workspace
+    let channel: Channel
+    var showsTitle = false
+
+    var body: some View {
+        let session = workspace.session
+        let title = session.displayName(channel: channel)
         Menu {
-            ChannelNotifyMenuItems(workspace: workspace, channelId: channel.id, isDirect: channel.type.isDirectOrGroup)
-            if channel.type != .direct {
-                Divider()
-                Button("Members") { workspace.openMembers() }
-            }
+            ChannelHeaderActions(workspace: workspace, channel: channel)
         } label: {
-            Image(systemName: "ellipsis")
-                .scaledFont(12, weight: .semibold)
-                .foregroundStyle(Theme.textSecondary)
-                .frame(width: 20, height: 20)
+            if showsTitle {
+                HStack(spacing: 5) {
+                    if channel.type != .direct {
+                        ChannelGlyph(channel: channel, session: session, size: 13)
+                    }
+                    Text(title)
+                        .scaledFont(15, weight: .bold)
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down").scaledFont(10, weight: .bold)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                .frame(minHeight: 22)
                 .contentShape(Rectangle())
+            } else {
+                Image(systemName: "ellipsis")
+                    .scaledFont(12, weight: .semibold)
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .fixedSize()
+        .fixedSize(horizontal: !showsTitle, vertical: true)
         .pointerStyle(.link)
-        .help("Channel options")
+        .accessibilityLabel(showsTitle ? "Options for \(title)" : "Channel options")
+        .help(showsTitle ? "Options for \(title)" : "Channel options")
     }
 }
 

@@ -4,6 +4,8 @@ import SwiftUI
 
 struct ProfileAnchor: Hashable, Sendable {
     enum Surface: String, Sendable {
+        case header
+        case intro
         case channel
         case thread
         case search
@@ -37,6 +39,14 @@ struct ProfilePresentation: Equatable {
     var anchor: ProfileAnchor
     var request: ProfilePopoverRequest
     var point: CGPoint?
+
+    static func direct(_ channel: Channel, me: String, surface: ProfileAnchor.Surface) -> Self? {
+        guard let partner = channel.directPartnerId(me: me) else { return nil }
+        return Self(
+            anchor: ProfileAnchor(surface: surface, kind: .avatar, id: channel.id),
+            request: ProfilePopoverRequest(userId: partner, channelId: channel.id)
+        )
+    }
 }
 
 struct ProfilePopoverModel: Equatable {
@@ -278,6 +288,10 @@ extension Workspace {
 
     func messageFromProfile(_ request: ProfilePopoverRequest) async {
         profilePopover = nil
+        if let channel = session.currentChannel, channel.directPartnerId(me: session.myId) == request.userId {
+            composer(for: ComposerTarget(channelId: channel.id)).requestFocus()
+            return
+        }
         await session.openDirect(userId: request.userId)
     }
 
