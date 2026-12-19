@@ -18,6 +18,8 @@ This changelog lists user-visible changes in Boltun. It follows
 
 ### Changed
 
+- Reuse avatars and custom emoji across launches, limit inactive channel history in memory,
+  and combine repeated navigation writes and read receipts.
 - Muted conversations show mentions in the channel list and stay silent. Their mentions no
   longer count toward team, server or Dock badges.
 - Boltun stores preferences in `~/.config/boltun/` and navigation state in

@@ -10,9 +10,13 @@ public enum HTTPMethod: String, Sendable {
 public struct APIClient: Sendable {
     public let baseURL: URL
     public private(set) var cacheID = UUID()
+    var imageAccount: (cache: ImageDiskCache, serverId: UUID, userId: String)?
     public var token: String? {
         didSet {
-            if token != oldValue { cacheID = UUID() }
+            if token != oldValue {
+                cacheID = UUID()
+                imageAccount = nil
+            }
         }
     }
     public let transport: HTTPTransport
@@ -123,10 +127,14 @@ public struct APIClient: Sendable {
     }
 
     public func data(at url: URL) async throws -> Data {
+        try await dataWithResponse(at: url).0
+    }
+
+    package func dataWithResponse(at url: URL) async throws -> (Data, HTTPURLResponse) {
         var request = URLRequest(url: url)
         request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        return try await perform(request).0
+        return try await perform(request)
     }
 
     public var webSocketURL: URL {

@@ -110,6 +110,15 @@ Boltun stores servers and preferences in `~/.config/boltun/config.json` and the 
 channels in `~/.local/share/boltun/navigation.json`. Session tokens stay in macOS Keychain. Downloads go to
 Downloads unless you choose another folder in Settings.
 
+Boltun caches avatars and custom emoji in `~/Library/Caches/Boltun/Images` across launches. The cache holds
+up to 100 MiB or 5,000 images across all servers. Entries are scoped to the server and account and are reused
+for at most 24 hours. Signing out, removing a server or changing its address clears that server's images.
+Messages and attachments are excluded from this cache.
+
+Channel history stays in memory. In addition to the active channel, Boltun keeps up to 20 recently visited
+channels per server, normally retaining the latest 120 messages in each. Older pages load again as you scroll.
+Open threads, saved posts and pending sends can keep additional messages in memory.
+
 At startup, Boltun reads each server’s token in the background. If macOS asks for Keychain access,
 you can use other servers while the request is pending. In Settings, **Checking Keychain…** means
 sign-out, removal and address changes for that server are paused. Denying access leaves it signed out.
