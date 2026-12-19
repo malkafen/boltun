@@ -18,6 +18,56 @@ import Testing
         SidebarSection(id: id, title: id.capitalized, type: type, collapsed: false, channelIds: ids, sorting: sorting)
     }
 
+    @Test func directProfileUsesTheRowsPartnerWithoutSelectingOrReadingTheConversation() throws {
+        let workspace = Fixture.workspace()
+        let session = workspace.session
+        let row = try #require(SidebarRowModel.make(channelId: "dm-bob", session: session))
+        let request = ProfilePopoverRequest(userId: "bob", channelId: "dm-bob")
+        #expect(row.profileRequest == request)
+        #expect(row.profileAnchor == ProfileAnchor(surface: .sidebar, kind: .avatar, id: "dm-bob"))
+        SidebarContextMenu(workspace: workspace, row: row).showProfile()
+        #expect(workspace.profilePopover == nil)
+        SidebarContextMenu(workspace: workspace, row: row, offersProfile: true).showProfile()
+        #expect(workspace.profilePopover == ProfilePresentation(anchor: row.profileAnchor, request: request))
+        #expect(session.currentChannelId == "town")
+        #expect(session.unread(channelId: row.id).mentions == 1)
+        let account = MyStatusMenu(workspace: workspace)
+        account.showMyProfile()
+        workspace.profileBinding(for: row.profileAnchor).wrappedValue = false
+        #expect(workspace.profilePopover?.anchor == account.profileAnchor)
+        #expect(workspace.profilePopover?.request == ProfilePopoverRequest(userId: "me"))
+        workspace.hideProfile()
+        session.me = nil
+        account.showMyProfile()
+        #expect(workspace.profilePopover == nil)
+    }
+
+    @Test func sidebarProfilesAreLimitedToValidDirectMessageRows() throws {
+        let workspace = Fixture.workspace()
+        let session = workspace.session
+        session.channels["dm-alice"]?.name = "me__me"
+        let selfRow = try #require(SidebarRowModel.make(channelId: "dm-alice", session: session))
+        #expect(selfRow.profileRequest?.userId == "me")
+        #expect(selfRow.profileAnchor != MyStatusMenu(workspace: workspace).profileAnchor)
+        session.channels["dm-alice"]?.name = "invalid"
+        for id in ["dm-alice", "old", "gm", "town", "secret"] {
+            let row = try #require(SidebarRowModel.make(channelId: id, session: session))
+            #expect(row.profileRequest == nil)
+            SidebarContextMenu(workspace: workspace, row: row, offersProfile: true).showProfile()
+            #expect(workspace.profilePopover == nil)
+        }
+    }
+
+    @Test func sidebarRowTracksWorkspaceChanges() throws {
+        let workspace = Fixture.workspace()
+        let row = try #require(SidebarRowModel.make(channelId: "dm-alice", session: workspace.session))
+        let first = SidebarRow(row: row, workspace: workspace) {}
+        let second = SidebarRow(row: row, workspace: workspace) {}
+        let switched = SidebarRow(row: row, workspace: Fixture.workspace()) {}
+        #expect(first == second)
+        #expect(first != switched)
+    }
+
     @Test func fixtureSidebarOrder() {
         let sections = Fixture.session().sidebar
         #expect(sections.map(\.id) == ["fav", "chan", "dms"])
@@ -193,10 +243,11 @@ import Testing
         let move = SidebarChannelMenuModel.make(channelId: "secret", isDirect: false, sections: sections)!
         let category = SidebarCategoryMenuModel.make(section: sections[1], visible: sections, order: ["fav", "chan", "dms"])
         let view = VStack(spacing: 4) {
-            SidebarRow(row: SidebarRowModel.make(channelId: "town", session: session)!, client: session.client) {}
+            SidebarRow(row: SidebarRowModel.make(channelId: "town", session: session)!, workspace: workspace) {}
                 .overlay { SidebarRowDropIndicator(drag: drag, rowId: "town") }
-            SidebarSectionHeader(section: sections[1], onToggle: {}, onAdd: {})
+            SidebarSectionHeader(section: sections[1], menu: SidebarCategoryMenu(model: category, session: session), onToggle: {}, onAdd: {})
                 .overlay { SidebarSectionDropIndicator(drag: drag, sectionId: "chan") }
+            SidebarMoreMenu(title: "Options for Channels") { SidebarCategoryMenu(model: category, session: session) }
             SidebarEndDropZone(drag: drag)
             SidebarChannelMoveItems(channelId: "secret", model: move, session: session)
             SidebarCategoryMenu(model: category, session: session)

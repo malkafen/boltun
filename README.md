@@ -46,6 +46,9 @@ or [benchmark scripts](scripts/bench/run.sh).
 ### Servers and teams
 
 - Connect to multiple Mattermost servers, including self-hosted instances. Each server has its own session and unread badges.
+- Click the team name for team options or to switch servers. Choose **Manage Servers…** to open server settings.
+- In the sidebar, hover over a conversation or category and click **…** for its actions. Right-clicking opens the same menu.
+- Click a direct message avatar to view that person's profile without opening the conversation or marking it read. Click the name to open the conversation. Your own avatar opens a menu with your profile, status and settings.
 - Sign in with a password, multi-factor authentication, a personal access token or single sign-on (SSO), depending on your server settings.
 - Open **Browse Channels** and choose **New Channel** to create a public or private channel. Review its URL and add an optional purpose before creating it.
 - Drag teams to reorder them or pin favorites above the divider. Use ⌃⌘1–9 to jump to a team and ⌃⌘↑ or ⌃⌘↓ to cycle through teams.

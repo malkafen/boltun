@@ -89,6 +89,7 @@ enum SwitcherLabel {
 }
 
 struct ServerMenuItems: View {
+    @Environment(\.appRouter) private var router
     let model: AppModel
     let onAddServer: () -> Void
 
@@ -98,6 +99,9 @@ struct ServerMenuItems: View {
         }
         Divider()
         Button("Add Server…", action: onAddServer)
+        if let router {
+            Button("Manage Servers…") { router.openSettings(tab: .servers) }
+        }
     }
 }
 

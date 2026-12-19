@@ -6,6 +6,7 @@ struct ProfileAnchor: Hashable, Sendable {
     enum Surface: String, Sendable {
         case channel
         case thread
+        case sidebar
         case search
         case members
     }
