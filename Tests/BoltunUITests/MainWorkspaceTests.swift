@@ -503,7 +503,7 @@ func body(_ request: URLRequest) -> [String: Any] {
         store.fetcher = { url, client in
             counter.increment()
             if url.lastPathComponent == "bad" { throw APIError.invalidResponse }
-            return TestImages.png(seed: url.absoluteString, size: 32)
+            return (TestImages.png(seed: url.absoluteString, size: 32), nil)
         }
         let url = URL(string: "http://mm.test/a.png")!
         let first = Task { await store.image(for: url, client: client, maxPixel: 16) != nil }

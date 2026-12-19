@@ -5,11 +5,13 @@ public struct UserStorage: AppStateStoring {
     public let configuration: URL
     public let dataDirectory: URL
     let legacy: URL
+    let imageCacheDirectory: URL
     var navigation: URL { dataDirectory.appending(path: "navigation.json") }
 
     public init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         configuration = home.appending(path: ".config/boltun/config.json")
         dataDirectory = home.appending(path: ".local/share/boltun")
+        imageCacheDirectory = home.appending(path: "Library/Caches/Boltun/Images")
         legacy = home.appending(path: "Library/Application Support/Boltun/state.json")
     }
 
@@ -58,6 +60,12 @@ public struct UserStorage: AppStateStoring {
         try save(state, migrating: false)
     }
 
+    func saveNavigation(_ state: AppState) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try Self.write(encoder.encode(Navigation(state)), to: navigation)
+    }
+
     private func save(_ state: AppState, migrating: Bool) throws {
         if FileManager.default.fileExists(atPath: configuration.path) {
             let previous = try Data(contentsOf: configuration)
@@ -72,12 +80,9 @@ public struct UserStorage: AppStateStoring {
             config.servers[index].lastTeamId = nil
             config.servers[index].lastChannelByTeam = [:]
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let selection = try encoder.encode(Navigation(state))
-        if migrating { try Self.write(selection, to: navigation) }
+        if migrating { try saveNavigation(state) }
         try FileAppStateStore(fileURL: configuration).save(config)
-        if !migrating { try Self.write(selection, to: navigation) }
+        if !migrating { try saveNavigation(state) }
     }
 
     public static func write(_ data: Data, to url: URL) throws {

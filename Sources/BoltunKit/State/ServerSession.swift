@@ -92,6 +92,7 @@ public final class ServerSession {
     }
 
     @ObservationIgnored var drafts: TextDrafts?
+    @ObservationIgnored var imageCache: ImageDiskCache?
     @ObservationIgnored public var onNotification: ((MentionNotification) -> Void)?
     @ObservationIgnored public var onUnauthorized: (() -> Void)?
     @ObservationIgnored public var onSelectionChange: ((String?, String?) -> Void)?
@@ -140,10 +141,16 @@ public final class ServerSession {
     @ObservationIgnored var unreadPostsInFlight: [String: UUID] = [:]
     @ObservationIgnored var viewedDuringUnread = Set<UUID>()
     @ObservationIgnored var unreadRequests: [String: UUID] = [:]
+    @ObservationIgnored var automaticViews: [String: Bool] = [:]
     @ObservationIgnored var categoryWrites: [String: Int] = [:]
     @ObservationIgnored var staleCategoryTeams = Set<String>()
     @ObservationIgnored var categoryRevisions: [String: Int] = [:]
     @ObservationIgnored let pageSize: Int
+    @ObservationIgnored var inactiveChannelLimit = 20
+    @ObservationIgnored var inactivePostLimit = 120
+    @ObservationIgnored var recentChannels: [String] = []
+    @ObservationIgnored var nextHistorySweep = 256
+    @ObservationIgnored var recentlyEvictedPostIds = Set<String>()
     @ObservationIgnored public var unreadPageLimit = 10
     @ObservationIgnored public var preloadsTeams = true
 
@@ -393,6 +400,7 @@ public final class ServerSession {
         cancelTimelineLoads()
         viewedDuringUnread.removeAll()
         unreadRequests.removeAll()
+        automaticViews.removeAll()
         unreadPostsInFlight.removeAll()
         stopPresence()
         stopBurnOnReadExpiry()
@@ -453,6 +461,7 @@ public final class ServerSession {
         let (user, clientConfig, myTeams, unreads, prefs) = try await (meRequest, configRequest, teamsRequest, unreadRequest, preferencesRequest)
         try checkLifecycle(generation)
         me = user
+        if let imageCache { client.imageAccount = (imageCache, serverId, user.id) }
         users[user.id] = user
         config = clientConfig
         teams = Self.sortedTeams(myTeams)
@@ -578,7 +587,7 @@ public final class ServerSession {
         }
         let ids = Array(needed)
         async let usersLoaded: Void = ensureUsers(ids)
-        async let statusesLoaded: Void = refreshStatuses(ids)
+        async let statusesLoaded: Void = refreshMissingStatuses(ids)
         _ = await (usersLoaded, statusesLoaded)
     }
 
@@ -592,7 +601,8 @@ public final class ServerSession {
         if let teamId, !loadedTeams.contains(teamId), teams.contains(where: { $0.id == teamId }) {
             guard await ensureTeamLoaded(teamId), revision == navigationRevision else { return }
         }
-        let previousId = previous ?? currentChannelId
+        let leaving = currentChannelId
+        let previousId = previous ?? leaving
         let generation = lifecycleGeneration
         channelSelectionRevision = revision
         currentTeamId = teamId
@@ -605,6 +615,7 @@ public final class ServerSession {
         timeline.lastViewedAtOnOpen = members[channelId]?.lastViewedAt ?? 0
         timeline.unreadCountOnOpen = unreadMessageCount(channelId: channelId)
         timelines[channelId] = timeline
+        visitHistory(channelId, leaving: leaving)
         await loadSelectedChannel(channelId)
         guard generation == lifecycleGeneration, revision == channelSelectionRevision,
               currentChannelId == channelId, timelines[channelId]?.loaded == true,
@@ -631,6 +642,7 @@ public final class ServerSession {
         channelLoads[channelId] = task
         defer {
             if channelLoads[channelId] == task { channelLoads[channelId] = nil }
+            if currentChannelId != channelId, timelines[channelId] != nil { trimInactiveHistory() }
         }
         await task.value
     }
@@ -744,14 +756,16 @@ public final class ServerSession {
         current.postIds.insert(contentsOf: older, at: 0)
         current.hasMoreOlder = list.order.count >= pageSize
         timelines[channelId] = current
+        if channelId != currentChannelId { trimInactiveHistory() }
     }
 
     func syncedAt(channelId: String) -> Int64? {
-        timelines[channelId]?.postIds
-            .filter { !pendingPostIds.contains($0) }
-            .compactMap { posts[$0] }
-            .map { max($0.createAt, $0.updateAt, $0.editAt, $0.deleteAt) }
-            .max()
+        var latest: Int64?
+        for id in timelines[channelId]?.postIds ?? [] where !pendingPostIds.contains(id) {
+            guard let post = posts[id] else { continue }
+            latest = max(latest ?? Int64.min, post.createAt, post.updateAt, post.editAt, post.deleteAt)
+        }
+        return latest
     }
 
     func loadNewer(channelId: String) async {
@@ -1171,7 +1185,10 @@ public final class ServerSession {
 
     func receive(post: Post) {
         guard !deletedPostIds.contains(post.id) else { return }
-        let existed = posts[post.id] != nil
+        let existed = posts[post.id] != nil || recentlyEvictedPostIds.contains(post.id)
+        if posts.count >= nextHistorySweep, post.channelId != currentChannelId {
+            trimInactiveHistory()
+        }
         store(post)
         for emoji in post.metadata.emojis { customEmojis[emoji.name] = emoji }
         if post.isBurnOnRead { trackBurnOnRead(posts[post.id] ?? post) }

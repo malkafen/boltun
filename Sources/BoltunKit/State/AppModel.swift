@@ -8,6 +8,13 @@ public final class AppModel {
     public private(set) var sessions: [UUID: ServerSession] = [:]
     public var settings: AppSettings {
         didSet {
+            guard settings != oldValue else { return }
+            var previous = oldValue
+            previous.lastServerId = settings.lastServerId
+            if previous == settings {
+                scheduleNavigationSave()
+                return
+            }
             persist()
             if settings.collapsedThreads != oldValue.collapsedThreads { applyCollapsedThreads() }
             if settings.showReadStatus != oldValue.showReadStatus { applyReadStatus() }
@@ -18,7 +25,10 @@ public final class AppModel {
 
     private var startups: [UUID: ServerStartup] = [:]
     @ObservationIgnored private var loginAttempts: [UUID: UUID] = [:]
+    @ObservationIgnored private var navigationSave: Task<Void, Never>?
+    @ObservationIgnored var navigationDelay: Duration = .milliseconds(400)
     @ObservationIgnored let store: AppStateStoring
+    @ObservationIgnored let imageCache: ImageDiskCache?
     @ObservationIgnored let credentials: CredentialStore
     @ObservationIgnored let transport: HTTPTransport
     @ObservationIgnored let realtimeFactory: ((URL, String) -> RealtimeClient)?
@@ -32,6 +42,7 @@ public final class AppModel {
         realtimeFactory: ((URL, String) -> RealtimeClient)? = nil
     ) {
         self.store = store
+        imageCache = (store as? UserStorage).map { ImageDiskCache(directory: $0.imageCacheDirectory) }
         self.credentials = credentials
         self.transport = transport
         self.realtimeFactory = realtimeFactory
@@ -118,6 +129,7 @@ public final class AppModel {
     }
 
     public func stopAll() {
+        flushNavigation()
         for startup in startups.values { startup.tokens.continuation.finish() }
         startups.removeAll()
         loginAttempts.removeAll()
@@ -132,6 +144,7 @@ public final class AppModel {
         if let existing = sessions[server.id] { return existing }
         let session = ServerSession(serverId: server.id, client: APIClient(baseURL: server.url, token: token, transport: transport), realtimeFactory: realtimeFactory)
         if let storage = store as? UserStorage {
+            session.imageCache = imageCache
             do {
                 session.drafts = try TextDrafts(storage: storage, server: server) { [weak session] in
                     session?.lastError = "Could not save local drafts."
@@ -145,7 +158,11 @@ public final class AppModel {
             return self.isAppActive() && self.selectedServerId == server.id
         }
         session.onNotification = { [weak self] in self?.onNotification?($0) }
-        session.onUnauthorized = { [weak self] in self?.needsLogin.insert(server.id) }
+        session.onUnauthorized = { [weak self, weak session] in
+            guard let self, let session, self.sessions[server.id] === session else { return }
+            self.clearImages(serverId: server.id)
+            self.needsLogin.insert(server.id)
+        }
         session.onSelectionChange = { [weak self] teamId, channelId in
             self?.rememberSelection(serverId: server.id, teamId: teamId, channelId: channelId)
         }
@@ -172,9 +189,27 @@ public final class AppModel {
 
     func rememberSelection(serverId: UUID, teamId: String?, channelId: String?) {
         guard let index = servers.firstIndex(where: { $0.id == serverId }) else { return }
+        let channelChanged = teamId.map { channelId != nil && servers[index].lastChannelByTeam[$0] != channelId } ?? false
+        guard servers[index].lastTeamId != teamId || channelChanged else { return }
         servers[index].lastTeamId = teamId
         if let teamId, let channelId { servers[index].lastChannelByTeam[teamId] = channelId }
-        persist()
+        scheduleNavigationSave()
+    }
+
+    private func scheduleNavigationSave() {
+        guard store is UserStorage else { return persist() }
+        navigationSave?.cancel()
+        navigationSave = Task { [weak self, navigationDelay] in
+            do { try await Task.sleep(for: navigationDelay) } catch { return }
+            self?.flushNavigation()
+        }
+    }
+
+    private func flushNavigation() {
+        guard let navigationSave, let storage = store as? UserStorage else { return }
+        navigationSave.cancel()
+        self.navigationSave = nil
+        try? storage.saveNavigation(AppState(servers: servers, settings: settings))
     }
 
     func rememberTeamLayout(serverId: UUID, layout: TeamLayout) {
@@ -224,6 +259,7 @@ public final class AppModel {
     }
 
     public func appDidResignActive() {
+        flushNavigation()
         for session in sessions.values {
             session.drafts?.flush()
             session.stopReadStatusPolling()
@@ -271,6 +307,7 @@ public final class AppModel {
         servers[index].name = server.name
         servers[index].url = server.url
         if urlChanged {
+            clearImages(serverId: server.id)
             discardDrafts(serverId: server.id)
             cancelStartup(server.id)
             loginAttempts[server.id] = nil
@@ -282,6 +319,13 @@ public final class AppModel {
         persist()
     }
 
+    @discardableResult
+    private func clearImages(serverId: UUID) -> Task<Void, Never>? {
+        guard let imageCache else { return nil }
+        let session = sessions[serverId]?.client.cacheID
+        return Task { await imageCache.clear(serverId: serverId, session: session) }
+    }
+
     private func discardDrafts(serverId: UUID) {
         sessions[serverId]?.drafts?.discard()
         sessions[serverId]?.drafts = nil
@@ -289,6 +333,7 @@ public final class AppModel {
     }
 
     public func removeServer(_ serverId: UUID) async {
+        let clearing = clearImages(serverId: serverId)
         discardDrafts(serverId: serverId)
         cancelStartup(serverId)
         loginAttempts[serverId] = nil
@@ -304,6 +349,7 @@ public final class AppModel {
         if selectedServerId == serverId { selectedServerId = servers.first?.id }
         settings.lastServerId = selectedServerId
         persist()
+        await clearing?.value
     }
 
     public func moveServers(fromOffsets source: IndexSet, toOffset destination: Int) {
@@ -356,6 +402,7 @@ public final class AppModel {
     }
 
     public func logout(serverId: UUID) async {
+        let clearing = clearImages(serverId: serverId)
         discardDrafts(serverId: serverId)
         cancelStartup(serverId)
         loginAttempts[serverId] = nil
@@ -364,9 +411,12 @@ public final class AppModel {
         credentials.removeToken(for: serverId)
         needsLogin.insert(serverId)
         try? await session?.client.logout()
+        await clearing?.value
     }
 
     func persist() {
+        navigationSave?.cancel()
+        navigationSave = nil
         try? store.save(AppState(servers: servers, settings: settings))
     }
 }

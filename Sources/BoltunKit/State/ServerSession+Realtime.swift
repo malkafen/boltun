@@ -235,6 +235,7 @@ extension ServerSession {
     func handlePosted(_ event: WebSocketEvent) {
         guard let post = event.embedded(Post.self, "post") else { return }
         if !post.pendingPostId.isEmpty { discardPending(post.pendingPostId) }
+        if posts[post.id] == nil, recentlyEvictedPostIds.contains(post.id) { return }
         let isNew = posts[post.id] == nil && !deletedPostIds.contains(post.id)
         clearTyping(channelId: post.channelId, parentId: post.rootId, userId: post.userId)
         let mentions = event.embedded([String].self, "mentions") ?? []
@@ -272,17 +273,29 @@ extension ServerSession {
         incrementUnloadedTeam(for: post, teamId: teamId, channelType: channelType, mentioned: mentioned)
         let viewing = currentChannelId == post.channelId && isAppActive()
         if viewing {
-            Task {
-                guard self.currentChannelId == post.channelId, self.isAppActive(),
-                      !self.manuallyUnread.contains(post.channelId), self.unreadRequests[post.channelId] == nil else { return }
-                await self.markViewed(channelId: post.channelId)
-            }
+            scheduleAutomaticView(channelId: post.channelId)
         } else if channel != nil, var member = members[post.channelId], mentioned || (channelType.isDirectOrGroup && !post.isSystemMessage) {
             member.mentionCount += 1
             if post.rootId.isEmpty { member.mentionCountRoot += 1 }
             members[post.channelId] = member
         }
         notifyIfNeeded(post: post, event: event, teamId: teamId, mentioned: mentioned)
+    }
+
+    private func scheduleAutomaticView(channelId: String) {
+        guard automaticViews.updateValue(true, forKey: channelId) == nil else { return }
+        let generation = lifecycleGeneration
+        Task {
+            defer {
+                if generation == lifecycleGeneration { automaticViews[channelId] = nil }
+            }
+            while generation == lifecycleGeneration, automaticViews[channelId] == true,
+                  currentChannelId == channelId, isAppActive(), !manuallyUnread.contains(channelId),
+                  unreadRequests[channelId] == nil {
+                automaticViews[channelId] = false
+                await markViewed(channelId: channelId)
+            }
+        }
     }
 
     private func ignoresMention(in post: Post, channelType: ChannelType) -> Bool {
