@@ -83,6 +83,19 @@ public struct DeepLink: Equatable, Sendable {
         return best?.match
     }
 
+    static func messageRoute(for url: URL, on server: URL) -> DeepLinkRoute? {
+        guard let link = DeepLink(url: url), link.isWeb, link.scheme == server.scheme?.lowercased(),
+              url.user == nil, url.password == nil, link.score(for: server) != nil,
+              !url.path(percentEncoded: true).lowercased().contains("%2f") else { return nil }
+        let parts = Array(link.path.dropFirst(components(of: server).count))
+        guard parts.count == 3, !parts.contains("."), !parts.contains("..") else { return nil }
+        let route = DeepLinkRoute(components: parts)
+        switch route {
+        case .permalink, .thread, .channel, .groupMessage, .direct: return route
+        case .server, .team: return nil
+        }
+    }
+
     func score(for serverURL: URL) -> Int? {
         guard serverURL.host(percentEncoded: false)?.lowercased() == host else { return nil }
         let serverPath = Self.components(of: serverURL)

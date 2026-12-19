@@ -264,6 +264,34 @@ final class Workspace {
             searchQuery = "#" + tag
             await search()
         case .external(let url):
+            guard let route = DeepLink.messageRoute(for: url, on: serverURL) else {
+                openExternal(url)
+                return
+            }
+            await openMessageLink(route, url: url)
+        }
+    }
+
+    private func openMessageLink(_ route: DeepLinkRoute, url: URL) async {
+        switch route {
+        case .permalink(_, let id), .thread(_, let id):
+            let sequence = beginScroll()
+            guard let post = await session.openPermalink(postId: id), sequence == scrollSequence else { return }
+            if case .thread = route, threadRootId != post.threadId {
+                await openThread(rootId: post.threadId)
+            }
+            await highlight(postId: post.id, sequence: sequence, fallbackToThread: true)
+        case .channel(let team, let name):
+            if !(await session.openJoinedChannel(teamName: team, name: name, group: false)) { openExternal(url) }
+        case .groupMessage(let team, let name):
+            if !(await session.openJoinedChannel(teamName: team, name: name, group: true)) { openExternal(url) }
+        case .direct(let team, let username):
+            guard session.teams.contains(where: { $0.name == team }), !username.isEmpty else {
+                openExternal(url)
+                return
+            }
+            _ = await session.openDirect(username: username, teamName: team)
+        case .server, .team:
             openExternal(url)
         }
     }

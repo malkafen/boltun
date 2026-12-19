@@ -20,6 +20,7 @@ This changelog lists user-visible changes in Boltun. It follows
 
 ### Changed
 
+- Open links to messages and conversations on the current server inside Boltun.
 - Reuse avatars and custom emoji across launches, limit inactive channel history in memory,
   and combine repeated navigation writes and read receipts.
 - Muted conversations show mentions in the channel list and stay silent. Their mentions no
