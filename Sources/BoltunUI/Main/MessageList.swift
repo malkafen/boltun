@@ -257,8 +257,14 @@ private struct MessageScrollView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 16)
                 }
-                ForEach(items) { item in
-                    TimelineItemView(item: layout.item(for: item), workspace: workspace, highlightedPostId: highlighted, onFrame: frameHandler(tracked: tracked.contains(item.id)))
+                ForEach(items) { entry in
+                    TimelineEntryView(
+                        layout: layout,
+                        entry: entry,
+                        workspace: workspace,
+                        highlightedPostId: highlighted,
+                        onFrame: frameHandler(tracked: tracked.contains(entry.id))
+                    )
                 }
             }
             .scrollTargetLayout()

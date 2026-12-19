@@ -84,8 +84,8 @@ struct ThreadPane: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(items) { item in
-                                TimelineItemView(item: layout.item(for: item), workspace: workspace, inThread: true, highlightedPostId: workspace.highlightedPostId)
+                            ForEach(items) { entry in
+                                TimelineEntryView(layout: layout, entry: entry, workspace: workspace, inThread: true, highlightedPostId: workspace.highlightedPostId)
                             }
                         }
                         .padding(.vertical, 8)
