@@ -1,10 +1,15 @@
 # Boltun · Native Mattermost client for macOS
 
-**[Download Boltun for Mac](https://github.com/malkafen/boltun/releases/latest)** · [Install](#install) · [Features](#features) · [Benchmarks](#benchmark-boltun-vs-mattermost-desktop) · [Build from source](#build-from-source)
+**[Download Boltun for Mac](https://github.com/malkafen/boltun/releases/latest)** · [Install](#install) · [AI agent access](#read-only-agent-access) · [Features](#features) · [Benchmarks](#benchmark-boltun-vs-mattermost-desktop) · [Build from source](#build-from-source)
 
 Boltun is a free, open-source [Mattermost](https://mattermost.com) client for **Apple Silicon Macs running macOS 15 or later**.
 Keep several servers open in one window, follow threads beside your channel and get native notifications for mentions and direct messages.
-You can also give an [AI agent](#read-only-agent-access) temporary, read-only access to selected channels via MCP or HTTP.
+
+**Let an AI agent watch your channels without handing over your account.** Pick channels, click **Start & Copy Link**
+and paste the link into Claude Code, Cursor, Codex or any other agent that supports MCP or HTTP. The agent can read
+only the channels you selected: live messages, messages that mention you or match your phrases, or channel history.
+It cannot post anything. Your Mattermost token stays on the Mac, and access ends when you click **Stop** or the link
+expires. [How agent access works](#read-only-agent-access)
 
 In a [three-server benchmark](docs/benchmark.md), Boltun 0.7.0 used **54 MB of memory at idle** and **95 MB after three minutes of live messages**.
 [Mattermost Desktop](https://github.com/mattermost/desktop) 6.3.1 used 764 MB and 974 MB in the same test.
