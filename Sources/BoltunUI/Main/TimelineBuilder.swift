@@ -83,22 +83,24 @@ struct MessageRowModel: Equatable, Identifiable {
     }
 }
 
-enum TimelineItem: Identifiable, Equatable {
+typealias TimelineItem = TimelineElement<MessageRowModel>
+
+enum TimelineElement<Row: Identifiable<String> & Equatable>: Identifiable, Equatable {
     case date(String)
     case newMessages
     case replies(Int)
-    case post(MessageRowModel)
+    case post(Row)
 
-    static let datePrefix = "date:"
-    static let newMessagesId = "new-messages"
-    static let repliesId = "replies"
+    static var datePrefix: String { "date:" }
+    static var newMessagesId: String { "new-messages" }
+    static var repliesId: String { "replies" }
 
     var id: String {
         switch self {
         case .date(let title): return Self.datePrefix + title
         case .newMessages: return Self.newMessagesId
         case .replies: return Self.repliesId
-        case .post(let model): return model.post.id
+        case .post(let model): return model.id
         }
     }
 
@@ -137,49 +139,75 @@ struct TimelineContext {
     var render: (Post) -> [MessageBlock] = { MessageRenderer.render($0.message) }
 }
 
-enum TimelineBuilder {
-    static let groupingWindow: Int64 = 5 * 60 * 1000
+struct TimelineLayout {
+    struct Reference: Identifiable, Equatable {
+        let id: String
+        let index: Int
+        let startsGroup: Bool
+    }
 
-    static func items(posts: [Post], context: TimelineContext) -> [TimelineItem] {
-        var result: [TimelineItem] = []
+    typealias Entry = TimelineElement<Reference>
+
+    let entries: [Entry]
+    private let posts: [Post]
+    private let context: TimelineContext
+    private let readStatusIds: Set<String>
+    private let hasThreadRoot: Bool
+
+    init(posts: [Post], context: TimelineContext, thread: Bool = false) {
+        self.posts = posts
+        self.context = context
+        hasThreadRoot = thread && posts.first?.isReply == false
+        readStatusIds = ReadStatusPlacement.postIds(posts: posts, states: context.readStates, myId: context.myId)
+        var result: [Entry] = []
         result.reserveCapacity(posts.count + 8)
-        var previous: Post?
-        var lastDayTitle: String?
+        if hasThreadRoot {
+            result.append(.post(Reference(id: posts[0].id, index: 0, startsGroup: true)))
+            if posts.count > 1 { result.append(.replies(posts.count - 1)) }
+        }
+        var day = Date.distantPast..<Date.distantPast
         var insertedNewLine = false
-        let readStatusIds = ReadStatusPlacement.postIds(posts: posts, states: context.readStates, myId: context.myId)
-        for post in posts {
-            var breaksGroup = false
+        for index in posts.indices.dropFirst(hasThreadRoot ? 1 : 0) {
+            let post = posts[index]
             let date = post.createAt.mattermostDate
-            let title = TimeFormatting.separatorTitle(for: date, now: context.now, calendar: context.calendar)
-            if previous == nil || !context.calendar.isDate(date, inSameDayAs: previous!.createAt.mattermostDate) {
-                if title != lastDayTitle {
-                    result.append(.date(title))
-                    lastDayTitle = title
+            var startsGroup = false
+            if !day.contains(date) {
+                if let interval = context.calendar.dateInterval(of: .day, for: date) {
+                    day = interval.start..<interval.end
                 }
-                breaksGroup = true
+                if !hasThreadRoot {
+                    result.append(.date(TimeFormatting.separatorTitle(for: date, now: context.now, calendar: context.calendar)))
+                }
+                startsGroup = true
             }
             if !insertedNewLine, NewMessagesMarker.starts(at: post, lastViewedAt: context.lastViewedAt, myId: context.myId) {
                 result.append(.newMessages)
                 insertedNewLine = true
-                breaksGroup = true
+                startsGroup = true
             }
-            let continuation = !breaksGroup && previous.map { canGroup(post, after: $0) } == true
-            let readStatus = readStatusIds.contains(post.id) ? context.readStates[post.id] : nil
-            result.append(.post(row(for: post, previous: previous, continuation: continuation, context: context, readState: readStatus)))
-            previous = post
+            result.append(.post(Reference(id: post.id, index: index, startsGroup: startsGroup)))
         }
-        return result
+        entries = result
     }
 
-    static func threadItems(posts: [Post], context: TimelineContext) -> [TimelineItem] {
-        guard let root = posts.first, !root.isReply else { return items(posts: posts, context: context) }
-        let replies = Array(posts.dropFirst())
-        var result: [TimelineItem] = [.post(row(for: root, previous: nil, continuation: false, context: context))]
-        guard !replies.isEmpty else { return result }
-        result.append(.replies(replies.count))
-        result.append(contentsOf: items(posts: replies, context: context).filter { if case .date = $0 { return false } else { return true } })
-        return result
+    func item(for entry: Entry) -> TimelineItem {
+        switch entry {
+        case .date(let title): return .date(title)
+        case .newMessages: return .newMessages
+        case .replies(let count): return .replies(count)
+        case .post(let reference):
+            let index = reference.index
+            let post = posts[index]
+            let previous = index > (hasThreadRoot ? 1 : 0) ? posts[index - 1] : nil
+            let continuation = !reference.startsGroup && previous.map { TimelineBuilder.canGroup(post, after: $0) } == true
+            let readState = readStatusIds.contains(post.id) && !(hasThreadRoot && index == 0) ? context.readStates[post.id] : nil
+            return .post(TimelineBuilder.row(for: post, previous: previous, continuation: continuation, context: context, readState: readState))
+        }
     }
+}
+
+enum TimelineBuilder {
+    static let groupingWindow: Int64 = 5 * 60 * 1000
 
     static func canGroup(_ post: Post, after previous: Post) -> Bool {
         guard post.userId == previous.userId, !post.isSystemMessage, !previous.isSystemMessage else { return false }

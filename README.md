@@ -68,6 +68,7 @@ or [benchmark scripts](scripts/bench/run.sh).
 
 ### Messages and threads
 
+- Scroll at any time to stop a jump to a message or the unread line. Older messages load as you approach the top.
 - Press ⇧⌘F to search messages. Use ⌘K to jump to a channel or direct message.
 - Click a post, thread, joined channel or conversation link on the current Mattermost server to open it in Boltun. Links to other servers open externally.
 - Type `/` in a channel, direct message or thread to see server commands. Choose with ↑ or ↓ and complete with Tab or Enter. Add arguments and press Enter to run. Esc closes the list. Type `//help` to post `/help` literally.

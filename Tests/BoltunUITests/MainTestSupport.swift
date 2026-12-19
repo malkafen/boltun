@@ -280,3 +280,27 @@ enum MainSnapshot {
         return colors.count
     }
 }
+
+extension TimelineLayout {
+    var allItems: [TimelineItem] { entries.map(item(for:)) }
+}
+
+extension TimelineBuilder {
+    static func items(posts: [Post], context: TimelineContext) -> [TimelineItem] {
+        TimelineLayout(posts: posts, context: context).allItems
+    }
+
+    static func threadItems(posts: [Post], context: TimelineContext) -> [TimelineItem] {
+        TimelineLayout(posts: posts, context: context, thread: true).allItems
+    }
+}
+
+extension Workspace {
+    func channelItems(channelId: String) -> [TimelineItem] {
+        channelLayout(channelId: channelId).allItems
+    }
+
+    func threadItems(rootId: String) -> [TimelineItem] {
+        threadLayout(rootId: rootId).allItems
+    }
+}

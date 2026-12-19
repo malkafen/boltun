@@ -96,6 +96,36 @@ import Testing
         items.compactMap { if case .post(let model) = $0 { return model } else { return nil } }
     }
 
+    @Test func navigationAndGroupingDoNotRenderOffscreenPosts() throws {
+        let workspace = Fixture.workspace()
+        let posts = (0..<1000).map { index in
+            Post(id: "m\(index)", createAt: Fixture.minutes(Double(index) / 10), userId: "alice", channelId: "town", message: "**Post** \(index)")
+        }
+        let context = workspace.timelineContext(lastViewedAt: Fixture.minutes(50), showReplyContext: true)
+        let layout = TimelineLayout(posts: posts, context: context)
+        #expect(UnreadScrollTarget.initial(items: layout.entries, startFromNewest: false) == .top("new-messages"))
+        #expect(UnreadScrollTarget.trackedIds(items: layout.entries) == ["new-messages"])
+        let index = try #require(UnreadScrollTarget.newMessagesIndex(layout.entries))
+        #expect(workspace.renderCache.renders == 0)
+        let visible = layout.entries[(index + 1)...(index + 2)]
+        let models = rows(visible.map(layout.item(for:)))
+        #expect(models.map(\.isContinuation) == [false, true])
+        #expect(workspace.renderCache.renders == 2)
+        #expect(rows(visible.map(layout.item(for:))) == models)
+        #expect(workspace.renderCache.renders == 2)
+    }
+
+    @Test func midnightStartsANewGroupEvenWithinTheGroupingWindow() {
+        let midnight = Fixture.calendar.startOfDay(for: Fixture.now).mattermostMillis
+        let posts = [midnight - 1, midnight, midnight + 1].map { time in
+            Post(id: String(time), createAt: time, userId: "alice", channelId: "town", message: "Hi")
+        }
+        let items = TimelineBuilder.items(posts: posts, context: context())
+        #expect(items[0] == .date("Yesterday"))
+        #expect(items[2] == .date("Today"))
+        #expect(rows(items).map(\.isContinuation) == [false, false, true])
+    }
+
     @Test func groupsAndSeparates() {
         let items = TimelineBuilder.items(posts: Fixture.townPosts(), context: context(lastViewedAt: Fixture.minutes(15)))
         let dates = items.filter { if case .date = $0 { return true } else { return false } }
@@ -507,12 +537,64 @@ import Testing
         #expect(tracker.compensation(head: TimelineHead(timeline(["a", "b", "c"])), old: grown, new: scrolled, settled: true) == nil)
     }
 
-    @Test func loadingIndicatorChangeIsCompensated() {
+    @Test func gesturesCancelPendingJumpsAndSuspendFollowingThroughMomentum() async {
+        let tracker = ScrollTracker()
+        tracker.metrics.distanceFromBottom = 300
+        var moved = false
+        tracker.move(.alignment) { moved = true }
+        tracker.phaseChanged(.animating)
+        #expect(tracker.motion == .alignment)
+        tracker.phaseChanged(.interacting)
+        #expect(tracker.motion == nil)
+        #expect(tracker.userScrolling)
+        #expect(tracker.follow.settled)
+        #expect(!tracker.follow.isAtBottom)
+        tracker.phaseChanged(.decelerating)
+        #expect(tracker.userScrolling)
+        tracker.phaseChanged(.idle)
+        #expect(!tracker.userScrolling)
+        await Task.yield()
+        #expect(!moved)
+    }
+
+    @Test func aNewJumpReplacesPendingWorkEvenForTheSameTarget() async {
+        let tracker = ScrollTracker()
+        var moves = 0
+        tracker.move(.bottom) { moves += 1 }
+        tracker.move(.bottom) { moves += 1 }
+        #expect(await eventually { tracker.motion == nil })
+        #expect(moves == 1)
+    }
+
+    @Test func historyRequestsCannotOverlapNearTheTop() {
+        let tracker = ScrollTracker()
+        let page = timeline(["a"])
+        #expect(!tracker.beginLoadingOlder(timeline: page))
+        tracker.follow.settled = true
+        #expect(tracker.beginLoadingOlder(timeline: page))
+        #expect(!tracker.beginLoadingOlder(timeline: page))
+        tracker.finishedLoadingOlder()
+        #expect(!tracker.beginLoadingOlder(timeline: timeline(["a"], loading: true)))
+        #expect(tracker.beginLoadingOlder(timeline: page))
+    }
+
+    @Test func toastUpdatesOnlyWhenCrossingABoundary() {
+        let bottom = ScrollMetrics(distanceFromTop: 1000, distanceFromBottom: 0)
+        let middle = ScrollMetrics(distanceFromTop: 500, distanceFromBottom: 500)
+        let threshold = ScrollMetrics(distanceFromTop: 200, distanceFromBottom: 800)
+        let far = ScrollMetrics(distanceFromTop: 100, distanceFromBottom: 900)
+        #expect(middle.crossedToastThreshold(from: bottom, threshold: 800))
+        #expect(!threshold.crossedToastThreshold(from: middle, threshold: 800))
+        #expect(far.crossedToastThreshold(from: threshold, threshold: 800))
+        #expect(threshold.crossedToastThreshold(from: far, threshold: 800))
+    }
+
+    @Test func loadingOverlayDoesNotMoveTheTimeline() {
         let tracker = ScrollTracker()
         let before = ScrollMetrics(distanceFromTop: 300, distanceFromBottom: 900, contentHeight: 1800, containerHeight: 600)
         _ = tracker.compensation(head: TimelineHead(timeline(["a"])), old: before, new: before, settled: true)
         let spinner = ScrollMetrics(distanceFromTop: 300, distanceFromBottom: 950, contentHeight: 1850, containerHeight: 600)
-        #expect(tracker.compensation(head: TimelineHead(timeline(["a"], loading: true)), old: before, new: spinner, settled: true) == 350)
+        #expect(tracker.compensation(head: TimelineHead(timeline(["a"], loading: true)), old: before, new: spinner, settled: true) == nil)
     }
 
     @Test func noCompensationWhenUnsettledOrAtBottom() {

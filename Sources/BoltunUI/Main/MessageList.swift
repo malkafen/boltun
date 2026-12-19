@@ -48,6 +48,10 @@ struct ScrollMetrics: Equatable {
     var shouldLoadOlder: Bool { distanceFromTop < Self.loadOlderThreshold }
     var zone: ScrollZone { ScrollZone(atBottom: isAtBottom, nearTop: shouldLoadOlder) }
 
+    func crossedToastThreshold(from old: ScrollMetrics, threshold: CGFloat) -> Bool {
+        isAtBottom != old.isAtBottom || (distanceFromBottom > threshold) != (old.distanceFromBottom > threshold)
+    }
+
     func isVisible(_ frame: CGRect) -> Bool {
         frame.maxY > 0 && frame.minY < containerHeight
     }
@@ -74,12 +78,10 @@ extension ScrollPosition {
 
 struct TimelineHead: Equatable {
     var firstPostId: String?
-    var isLoading = false
     var hasMoreOlder = true
 
     init(_ timeline: ChannelTimeline) {
         firstPostId = timeline.postIds.first
-        isLoading = timeline.isLoading
         hasMoreOlder = timeline.hasMoreOlder
     }
 }
@@ -116,6 +118,13 @@ enum InitialPositioning: Equatable {
 
 @MainActor
 final class ScrollTracker {
+    enum Motion { case alignment, focus, bottom }
+
+    private var task: Task<Void, Never>?
+    private(set) var motion: Motion?
+    private(set) var userScrolling = false
+    private var loadingOlder = false
+    var follow = ScrollFollowState()
     var head: TimelineHead?
     var metrics = ScrollMetrics(distanceFromTop: 0, distanceFromBottom: 0)
     var newMessagesLineVisible = false
@@ -123,6 +132,42 @@ final class ScrollTracker {
     var visibleIds: [String] = []
 
     nonisolated static let searchStride: CGFloat = 0.8
+
+    func move(_ motion: Motion, action: @escaping @MainActor () async -> Void) {
+        cancelMotion()
+        self.motion = motion
+        task = Task {
+            guard !Task.isCancelled else { return }
+            await action()
+            guard !Task.isCancelled else { return }
+            self.motion = nil
+            task = nil
+        }
+    }
+
+    func cancelMotion() {
+        task?.cancel()
+        task = nil
+        motion = nil
+    }
+
+    func phaseChanged(_ phase: ScrollPhase) {
+        userScrolling = phase == .interacting || phase == .decelerating
+        guard userScrolling else { return }
+        cancelMotion()
+        follow.settled = true
+        follow.scrolled(atBottom: metrics.isAtBottom)
+    }
+
+    func beginLoadingOlder(timeline: ChannelTimeline) -> Bool {
+        guard follow.settled, !loadingOlder, ScrollZone.shouldLoadOlder(zone: metrics.zone, timeline: timeline) else { return false }
+        loadingOlder = true
+        return true
+    }
+
+    func finishedLoadingOlder() {
+        loadingOlder = false
+    }
 
     func compensation(head newHead: TimelineHead, old: ScrollMetrics, new: ScrollMetrics, settled: Bool) -> CGFloat? {
         let previous = head
@@ -140,10 +185,11 @@ final class ScrollTracker {
         visibleIds.isEmpty || visibleIds.contains(id) ? frames[id] : nil
     }
 
-    func visibleRange(in items: [TimelineItem]) -> ClosedRange<Int>? {
+    func visibleRange<Row>(in items: [TimelineElement<Row>]) -> ClosedRange<Int>? {
         let visible = Set(visibleIds)
-        let indices = items.indices.filter { visible.contains(items[$0].id) }
-        guard let first = indices.first, let last = indices.last else { return nil }
+        guard !visible.isEmpty,
+              let first = items.firstIndex(where: { visible.contains($0.id) }),
+              let last = items.lastIndex(where: { visible.contains($0.id) }) else { return nil }
         return first...last
     }
 
@@ -178,18 +224,25 @@ enum AlignmentStep: Equatable {
 struct MessageListView: View {
     let workspace: Workspace
     let channelId: String
-    @State private var follow = ScrollFollowState()
+
+    var body: some View {
+        MessageScrollView(workspace: workspace, channelId: channelId, layout: workspace.channelLayout(channelId: channelId))
+    }
+}
+
+private struct MessageScrollView: View {
+    let workspace: Workspace
+    let channelId: String
+    let layout: TimelineLayout
+    private var items: [TimelineLayout.Entry] { layout.entries }
+
     @State private var position = ScrollPosition(edge: .bottom)
-    @State private var focusPostId: String?
-    @State private var alignTargetId: String?
-    @State private var bottomTargetId: String?
     @State private var initial = InitialPositioning.pending
     @State private var tracker = ScrollTracker()
     @State private var mountId = UUID()
 
     var body: some View {
         let session = workspace.session
-        let items = workspace.channelItems(channelId: channelId)
         let tracked = UnreadScrollTarget.trackedIds(items: items)
         let timeline = session.timelines[channelId] ?? ChannelTimeline()
         let lastPost = timeline.postIds.last.flatMap { session.posts[$0] }
@@ -198,21 +251,48 @@ struct MessageListView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if timeline.loaded && !timeline.hasMoreOlder {
                     ChannelIntro(workspace: workspace, channelId: channelId)
-                } else if timeline.isLoading || !timeline.loaded {
+                } else if !timeline.loaded {
                     ProgressView()
                         .controlSize(.small)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 16)
                 }
-                ForEach(items) { item in
-                    TimelineItemView(item: item, workspace: workspace, highlightedPostId: highlighted, onFrame: frameHandler(tracked: tracked.contains(item.id)))
+                ForEach(items) { entry in
+                    TimelineEntryView(
+                        layout: layout,
+                        entry: entry,
+                        workspace: workspace,
+                        highlightedPostId: highlighted,
+                        onFrame: frameHandler(tracked: tracked.contains(entry.id))
+                    )
                 }
             }
             .scrollTargetLayout()
             .padding(.bottom, 10)
         }
+        .overlay(alignment: .top) {
+            if timeline.loaded && timeline.isLoading && timeline.hasMoreOlder {
+                ProgressView()
+                    .controlSize(.small)
+                    .padding(6)
+                    .background(.regularMaterial, in: Circle())
+                    .padding(.top, 8)
+                    .allowsHitTesting(false)
+            }
+        }
         .defaultScrollAnchor(.bottom)
         .scrollPosition($position)
+        .onScrollPhaseChange { _, phase in
+            tracker.phaseChanged(phase)
+            if tracker.userScrolling && initial != .pending {
+                initial = .done
+                if toast?.positioned == false { finishInitialPositioning() }
+            }
+        }
+        .onDisappear {
+            tracker.cancelMotion()
+            if initial == .positioning { initial = .pending }
+        }
         .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
             tracker.visibleIds = ids
             AutomationProbe.shared.rowsVisible(channelId: channelId, ids: ids)
@@ -257,7 +337,7 @@ struct MessageListView: View {
     }
 
     private var isSettled: Bool {
-        follow.settled && initial == .done && focusPostId == nil && alignTargetId == nil && bottomTargetId == nil
+        tracker.follow.settled && initial == .done && tracker.motion == nil
     }
 
     private func prepareToast() {
@@ -265,27 +345,33 @@ struct MessageListView: View {
         guard model.mountId != mountId else { return }
         model.farFromBottomThreshold = Double(NSScreen.main?.frame.height ?? 900) * 3
         model.begin(channelId: channelId, mountId: mountId)
+        if tracker.metrics.containerWidth > 0 { model.resized(width: tracker.metrics.containerWidth) }
     }
 
     private func scrolled(old: ScrollMetrics, metrics: ScrollMetrics) {
+        if tracker.metrics.containerWidth != metrics.containerWidth { toast?.resized(width: metrics.containerWidth) }
         tracker.metrics = metrics
-        toast?.resized(width: metrics.containerWidth)
         let session = workspace.session
         let current = session.timelines[channelId] ?? ChannelTimeline()
         if let offset = tracker.compensation(head: TimelineHead(current), old: old, new: metrics, settled: isSettled) {
             position.scrollTo(y: offset)
             return
         }
-        guard initial == .done else {
-            report(metrics, loadOlder: false)
-            return
+        report(metrics)
+        guard initial == .done else { return }
+        tracker.follow.scrolled(atBottom: metrics.isAtBottom, contentGrewInPlace: metrics.grewInPlace(from: old))
+        loadOlderIfNeeded(current)
+        if let toast, metrics.crossedToastThreshold(from: old, threshold: toast.farFromBottomThreshold) {
+            toast.scrolled(atBottom: metrics.isAtBottom, offsetFromBottom: metrics.distanceFromBottom)
         }
-        follow.scrolled(atBottom: metrics.isAtBottom, contentGrewInPlace: metrics.grewInPlace(from: old))
-        let loadOlder = follow.settled && ScrollZone.shouldLoadOlder(zone: metrics.zone, timeline: current)
-        report(metrics, loadOlder: loadOlder)
-        toast?.scrolled(atBottom: metrics.isAtBottom, offsetFromBottom: metrics.distanceFromBottom)
-        if loadOlder {
-            Task { await session.loadOlder(channelId: channelId) }
+    }
+
+    private func loadOlderIfNeeded(_ timeline: ChannelTimeline) {
+        guard tracker.metrics.containerHeight > 0, tracker.beginLoadingOlder(timeline: timeline) else { return }
+        workspace.scrollReport.loadOlderRequests += 1
+        Task {
+            await workspace.session.loadOlder(channelId: channelId)
+            tracker.finishedLoadingOlder()
         }
     }
 
@@ -293,9 +379,9 @@ struct MessageListView: View {
         let session = workspace.session
         let postIds = session.timelines[channelId]?.postIds ?? []
         let lastIsMine = postIds.last.flatMap { session.posts[$0] }?.userId == session.myId
-        let follows = follow.postsChanged(postIds: postIds, lastIsMine: lastIsMine)
-        guard follows, initial == .done, focusPostId == nil, alignTargetId == nil else { return }
-        scrollToBottom(lastItemId: workspace.channelItems(channelId: channelId).last?.id, animated: true)
+        let follows = tracker.follow.postsChanged(postIds: postIds, lastIsMine: lastIsMine)
+        guard follows, initial == .done, !tracker.userScrolling, tracker.motion == nil || tracker.motion == .bottom else { return }
+        scrollToBottom(lastItemId: items.last?.id, animated: true)
     }
 
     private func startInitialPositioning() {
@@ -303,23 +389,25 @@ struct MessageListView: View {
         guard initial == .pending else { return }
         let timeline = workspace.session.timelines[channelId] ?? ChannelTimeline()
         guard TimelineReadiness(timeline).isReady else { return }
-        let items = workspace.channelItems(channelId: channelId)
         let target = UnreadScrollTarget.initial(items: items, startFromNewest: workspace.channelToast.startFromNewest)
         workspace.scrollReport.channelId = channelId
         workspace.scrollReport.initialTarget = target.description
         switch target {
         case .bottom:
-            initial = .done
+            initial = .positioning
             position.forceScroll(to: .bottom, edgeItemId: items.last?.id)
-            Task { @MainActor in
+            tracker.move(.bottom) {
                 try? await Task.sleep(for: Self.settleDelay)
+                guard !Task.isCancelled else { return }
+                initial = .done
                 finishInitialPositioning()
+                if let current = workspace.session.timelines[channelId] { loadOlderIfNeeded(current) }
             }
         case .top(let id):
             initial = .positioning
             alignTop(id) {
                 initial = .done
-                follow.settled = true
+                tracker.follow.settled = true
                 finishInitialPositioning()
             }
         }
@@ -327,33 +415,30 @@ struct MessageListView: View {
 
     private func finishInitialPositioning() {
         let metrics = tracker.metrics
-        follow.scrolled(atBottom: metrics.isAtBottom)
+        tracker.follow.scrolled(atBottom: metrics.isAtBottom)
         workspace.scrollReport.positioned = true
         toast?.positioned(atBottom: metrics.isAtBottom, offsetFromBottom: metrics.distanceFromBottom, newMessagesLineVisible: tracker.newMessagesLineVisible)
     }
 
     private func cancelInitialPositioning() {
-        alignTargetId = nil
-        bottomTargetId = nil
-        guard initial != .done else { return }
-        let wasPositioning = initial == .positioning
+        tracker.cancelMotion()
+        let needsPosition = initial != .pending && toast?.positioned == false
         initial = .done
-        if wasPositioning { finishInitialPositioning() }
+        if needsPosition { finishInitialPositioning() }
     }
 
     private func alignTop(_ id: String, completion: @escaping @MainActor () -> Void) {
-        bottomTargetId = nil
-        alignTargetId = id
-        Task { @MainActor in
+        tracker.move(.alignment) {
+            let index = items.firstIndex { $0.id == id }
             for pass in 0..<Self.alignPassLimit {
                 try? await Task.sleep(for: Self.settleDelay)
-                guard alignTargetId == id else { return }
-                let items = workspace.channelItems(channelId: channelId)
-                let searching = pass > 0
+                guard !Task.isCancelled else { return }
+                let frame = tracker.liveFrame(of: id)
+                let searching = pass > 0 && frame == nil
                 let step = ScrollTracker.alignmentStep(
-                    frame: tracker.liveFrame(of: id),
+                    frame: frame,
                     metrics: tracker.metrics,
-                    targetIndex: searching ? items.firstIndex { $0.id == id } : nil,
+                    targetIndex: index,
                     visible: searching ? tracker.visibleRange(in: items) : nil
                 )
                 switch step {
@@ -362,13 +447,10 @@ struct MessageListView: View {
                 case .scroll(let offset):
                     position.scrollTo(y: offset)
                 case .done:
-                    alignTargetId = nil
                     completion()
                     return
                 }
             }
-            guard alignTargetId == id else { return }
-            alignTargetId = nil
             completion()
         }
     }
@@ -391,14 +473,13 @@ struct MessageListView: View {
         if visible { toast?.newMessagesLineVisible() }
     }
 
-    private func report(_ metrics: ScrollMetrics, loadOlder: Bool) {
+    private func report(_ metrics: ScrollMetrics) {
         var report = workspace.scrollReport
         if report.channelId != channelId { report = ScrollReport(channelId: channelId) }
         report.distanceFromTop = metrics.distanceFromTop
         report.distanceFromBottom = metrics.distanceFromBottom
         report.contentHeight = metrics.contentHeight
         report.containerHeight = metrics.containerHeight
-        if loadOlder { report.loadOlderRequests += 1 }
         workspace.scrollReport = report
     }
 
@@ -408,14 +489,14 @@ struct MessageListView: View {
         switch request.target {
         case .top:
             cancelInitialPositioning()
-            follow.settled = true
-            position.forceScroll(to: .top, edgeItemId: workspace.channelItems(channelId: channelId).first?.id)
+            tracker.follow.settled = true
+            position.forceScroll(to: .top, edgeItemId: items.first?.id)
         case .bottom:
             cancelInitialPositioning()
-            follow.jumpedToBottom()
-            scrollToBottom(lastItemId: workspace.channelItems(channelId: channelId).last?.id)
+            tracker.follow.jumpedToBottom()
+            scrollToBottom(lastItemId: items.last?.id)
         case .newMessages:
-            guard initial == .done, case .top(let id)? = UnreadScrollTarget.newMessages(items: workspace.channelItems(channelId: channelId)) else { return }
+            guard initial == .done, case .top(let id)? = UnreadScrollTarget.newMessages(items: items) else { return }
             alignTop(id) {}
         case .post(let postId):
             focus(postId)
@@ -423,47 +504,31 @@ struct MessageListView: View {
     }
 
     private func scrollToBottom(lastItemId: String?, animated: Bool = false) {
-        guard let lastItemId else {
-            position.scrollTo(edge: .bottom)
-            return
-        }
-        alignTargetId = nil
-        bottomTargetId = lastItemId
-        Task { @MainActor in
-            for (pass, delay) in Self.alignPasses.enumerated() {
-                try? await Task.sleep(for: delay)
-                guard bottomTargetId == lastItemId else { return }
-                withAnimation(animated && pass == 0 ? .easeOut(duration: 0.15) : nil) {
-                    position.scrollTo(id: lastItemId, anchor: pass.isMultiple(of: 2) ? .bottom : .bottomLeading)
-                }
+        tracker.move(.bottom) {
+            withAnimation(animated ? .easeOut(duration: 0.15) : nil) {
+                position.forceScroll(to: .bottom, edgeItemId: lastItemId)
             }
-            for _ in 0..<Self.alignPassLimit {
+            if animated { try? await Task.sleep(for: .milliseconds(150)) }
+            for _ in 0..<4 {
                 try? await Task.sleep(for: Self.settleDelay)
-                guard bottomTargetId == lastItemId else { return }
-                if tracker.metrics.distanceFromBottom <= 1 { break }
-                position.scrollTo(edge: .bottom)
+                guard !Task.isCancelled, tracker.metrics.distanceFromBottom > 1 else { return }
+                position.forceScroll(to: .bottom, edgeItemId: lastItemId)
             }
-            try? await Task.sleep(for: Self.settleDelay)
-            if bottomTargetId == lastItemId { bottomTargetId = nil }
         }
     }
 
     private func focus(_ postId: String) {
-        alignTargetId = nil
-        bottomTargetId = nil
-        if initial != .done { initial = .done }
-        focusPostId = postId
-        follow.scrolled(atBottom: false)
-        Task { @MainActor in
+        initial = .done
+        tracker.follow.scrolled(atBottom: false)
+        tracker.move(.focus) {
             for delay in Self.focusPasses {
                 try? await Task.sleep(for: delay)
-                guard focusPostId == postId else { return }
+                guard !Task.isCancelled else { return }
                 position.scrollTo(id: postId, anchor: .center)
             }
             try? await Task.sleep(for: Self.settleDelay)
-            guard focusPostId == postId else { return }
-            follow.settled = true
-            focusPostId = nil
+            guard !Task.isCancelled else { return }
+            tracker.follow.settled = true
             let metrics = tracker.metrics
             workspace.scrollReport.positioned = true
             toast?.focused(atBottom: metrics.isAtBottom, offsetFromBottom: metrics.distanceFromBottom)
@@ -471,7 +536,6 @@ struct MessageListView: View {
     }
 
     static let focusPasses: [Duration] = [.milliseconds(30), .milliseconds(120), .milliseconds(300)]
-    static let alignPasses: [Duration] = [.zero, .milliseconds(30), .milliseconds(120), .milliseconds(300)]
     static let alignPassLimit = 100
     static let settleDelay: Duration = .milliseconds(40)
 }

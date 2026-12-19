@@ -3,6 +3,27 @@ import BoltunKit
 import BoltunMarkup
 import SwiftUI
 
+struct TimelineEntryView: View {
+    let layout: TimelineLayout
+    let entry: TimelineLayout.Entry
+    let workspace: Workspace
+    var inThread = false
+    var highlightedPostId: String?
+    var onFrame: ((String, CGRect?) -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TimelineItemView(
+                item: layout.item(for: entry),
+                workspace: workspace,
+                inThread: inThread,
+                highlightedPostId: highlightedPostId,
+                onFrame: onFrame
+            )
+        }
+    }
+}
+
 struct TimelineItemView: View {
     let item: TimelineItem
     let workspace: Workspace

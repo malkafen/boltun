@@ -715,6 +715,54 @@ enum InteractiveSession {
         window.close()
     }
 
+    @Test func shortTimelineLoadsHistoryOnceWithoutWaitingForAScrollGesture() async {
+        let transport = Fixture.transport()
+        transport.on("GET", "channels/town/posts", json: """
+        {"order":["older"],"posts":{"older":{"id":"older","channel_id":"town","user_id":"bob","message":"Earlier","create_at":1}}}
+        """)
+        let workspace = Fixture.workspace(transport: transport)
+        var timeline = ChannelTimeline()
+        timeline.loaded = true
+        timeline.hasMoreOlder = true
+        timeline.postIds = ["p1"]
+        workspace.session.timelines = ["town": timeline]
+        let window = host(workspace)
+        defer {
+            window.contentView = nil
+            window.close()
+        }
+        #expect(await waitUntil { workspace.scrollReport.positioned && workspace.session.timelines["town"]?.postIds.first == "older" })
+        #expect(workspace.scrollReport.loadOlderRequests == 1)
+        #expect(transport.requests("GET", "channels/town/posts").count == 1)
+    }
+
+    @Test func longChannelRendersOnlyNearbyPostsAndKeepsTheLatestJump() async {
+        let workspace = Fixture.workspace()
+        let posts = (0..<1000).map { index in
+            Post(id: "m\(index)", createAt: Fixture.minutes(Double(index) / 10), userId: "alice", channelId: "town", message: "**Post** \(index)")
+        }
+        var timeline = ChannelTimeline()
+        timeline.loaded = true
+        timeline.hasMoreOlder = false
+        timeline.postIds = posts.map(\.id)
+        workspace.session.posts = Dictionary(uniqueKeysWithValues: posts.map { ($0.id, $0) })
+        workspace.session.timelines = ["town": timeline]
+        let window = host(workspace)
+        defer {
+            window.contentView = nil
+            window.close()
+        }
+        #expect(await waitUntil { workspace.scrollReport.positioned && workspace.scrollReport.contentHeight > 1000 })
+        #expect(workspace.renderCache.renders > 0)
+        #expect(workspace.renderCache.renders < posts.count / 2)
+        workspace.requestScroll(.post("m500"))
+        #expect(await waitUntil { workspace.scrollReport.distanceFromBottom > 1000 })
+        workspace.requestScroll(.bottom)
+        #expect(await waitUntil { workspace.scrollReport.distanceFromBottom < 12 })
+        await settle()
+        #expect(workspace.scrollReport.distanceFromBottom < 12)
+    }
+
     @Test func requestsDuringInitialPositioningCancelIt() async {
         let workspace = Fixture.workspace()
         let window = host(workspace)
