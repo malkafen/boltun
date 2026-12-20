@@ -10,6 +10,11 @@ mkdir "$root/Applications" "$root/unrelated" "$root/links"
 target="$root/Applications/Boltun.app"
 "$root/install" "$app" "$root/Applications"
 codesign --verify --strict --deep "$target"
+iconutil -c iconset "$target/Contents/Resources/AppIcon.icns" -o "$root/AppIcon.iconset"
+for size in 16 32 128 256 512; do
+  test -s "$root/AppIcon.iconset/icon_${size}x${size}.png"
+  test -s "$root/AppIcon.iconset/icon_${size}x${size}@2x.png"
+done
 before=$(stat -f %i "$target")
 "$root/install" "$app" "$root/Applications"
 test "$(stat -f %i "$target")" != "$before"

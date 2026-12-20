@@ -1,4 +1,4 @@
-# Boltun · Native Mattermost client for macOS
+# <img src="Tools/AppIcon.png" width="48" height="48" align="center" alt=""> Boltun · Native Mattermost client for macOS
 
 **[Download Boltun for Mac](https://github.com/malkafen/boltun/releases/latest)** · [Install](#install) · [AI agent access](#read-only-agent-access) · [Features](#features) · [Benchmarks](#benchmark-boltun-vs-mattermost-desktop) · [Build from source](#build-from-source)
 

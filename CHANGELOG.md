@@ -8,6 +8,7 @@ This changelog lists user-visible changes in Boltun. It follows
 
 ### Changed
 
+- Give Boltun a black app icon with a lightning bolt cut into a speech bubble.
 - Use 14.25-point text for messages and the composer at 100% zoom, with larger channel names, avatars and buttons. The sidebar and thread pane now adapt to zoom and window width.
 - Smooth mouse wheel scrolling at the display’s refresh rate in channels, threads and the sidebar. Prepare nearby messages in the background and pause hover actions during scrolling.
 - Manual scrolling cancels pending jumps. Loading history no longer leaves a scroll target that can pull the conversation back later.
