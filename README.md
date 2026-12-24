@@ -78,6 +78,8 @@ or [benchmark scripts](scripts/bench/run.sh).
   Private responses appear above the composer. Dismiss the latest one to see earlier responses. Commands do not open links automatically.
 - Read and write Markdown, code blocks, tables, emoji and @mentions. Attach files and open images at full resolution.
 - Click a file in a message or a completed upload in your draft to preview it. Use the download arrow to save a document. Click an inline image to enlarge it. External Markdown images appear as links and load only when you open them. Integration cards support web links in author names, titles and text.
+- Format the selected text with the buttons below the message field: bold (⌘B), italic (⌘I), strikethrough (⇧⌘X), heading (⌥⌘3), link (⌥⌘K), code (⌥⌘C), quote (⌥⌘9), bulleted list (⌥⌘8) and numbered list (⌥⌘7). Repeat bold, italic, strikethrough, code or a line style to remove it. In narrow panes the buttons move into one menu.
+- Press ⌘V to attach a screenshot or an image copied from another app.
 - Click the eye in a channel or thread to preview Markdown. Remote images stay hidden and sending is disabled. Press Esc or click **Back to writing** to resume.
 - Click a timestamp to jump to the message. Click **Pinned** or **Saved** above a message to browse the corresponding list. Use **Copy code** to copy a code block without its Markdown fences.
 - Choose **Pin to Channel** from a message menu. Click the pin in the channel header to see pinned messages, jump to a post or reply, or unpin it for everyone.

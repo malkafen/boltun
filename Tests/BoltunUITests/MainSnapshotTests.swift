@@ -104,6 +104,12 @@ struct MainSnapshotTests {
         await MainSnapshot.render(WorkspaceView(workspace: workspace), size: size, name: "composer-autocomplete", settle: .milliseconds(500))
         composer.clearSuggestions()
         composer.uploads = []
+        for width in [CGFloat(600), 360] {
+            await MainSnapshot.render(
+                ComposerView(state: composer, workspace: workspace, placeholder: "Write").background(Theme.content),
+                size: CGSize(width: width, height: 120), name: "composer-format-\(Int(width))"
+            )
+        }
         workspace.beginEdit(workspace.session.posts["p4"]!)
         workspace.session.config = ClientConfig(values: ["MaxPostSize": "50"])
         await MainSnapshot.render(

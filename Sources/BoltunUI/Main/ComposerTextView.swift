@@ -43,20 +43,36 @@ enum PasteboardReader {
         if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
             return .files(urls)
         }
-        if pasteboard.string(forType: .string) == nil {
-            if let png = pasteboard.data(forType: .png) { return .image(png) }
-            if let tiff = pasteboard.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
-                return .image(png)
-            }
-        }
+        let string = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if string.isEmpty || ComposerFormatter.isWebAddress(string), let png = pngData(of: pasteboard) { return .image(png) }
         return .text
+    }
+
+    private static func pngData(of pasteboard: NSPasteboard) -> Data? {
+        if let png = pasteboard.data(forType: .png) { return png }
+        guard let tiff = pasteboard.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff) else { return nil }
+        return rep.representation(using: .png, properties: [:])
     }
 }
 
 final class ComposerNSTextView: NSTextView {
     var onFiles: (([URL]) -> Void)?
     var onImage: ((Data) -> Void)?
+    var onFormat: ((ComposerFormat) -> Void)?
     var pasteboard: NSPasteboard = .general
+
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        let inherited = super.readablePasteboardTypes
+        return inherited + [.fileURL, .png, .tiff].filter { !inherited.contains($0) }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard isEditable, window?.firstResponder === self, let onFormat, let format = ComposerFormat.matching(event) else {
+            return super.performKeyEquivalent(with: event)
+        }
+        onFormat(format)
+        return true
+    }
 
     override func paste(_ sender: Any?) {
         switch PasteboardReader.content(of: pasteboard) {
@@ -68,11 +84,12 @@ final class ComposerNSTextView: NSTextView {
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        if case .files(let urls) = PasteboardReader.content(of: sender.draggingPasteboard) {
-            onFiles?(urls)
-            return true
+        switch PasteboardReader.content(of: sender.draggingPasteboard) {
+        case .files(let urls): onFiles?(urls)
+        case .image(let data): onImage?(data)
+        case .text: return super.performDragOperation(sender)
         }
-        return super.performDragOperation(sender)
+        return true
     }
 }
 
@@ -116,6 +133,9 @@ struct ComposerTextView: NSViewRepresentable {
         let state = state
         textView.onFiles = { urls in state.attach(fileURLs: urls) }
         textView.onImage = { data in state.attach(data: data, filename: "Pasted image.png", mimeType: "image/png") }
+        let coordinator = context.coordinator
+        textView.onFormat = { format in state.format(format) }
+        state.onFormat = { [weak coordinator] format in coordinator?.apply(format) }
         scrollView.documentView = textView
         context.coordinator.appliedFocus = state.focusRevision
         DispatchQueue.main.async {
@@ -181,6 +201,17 @@ struct ComposerTextView: NSViewRepresentable {
             textView.string = state.text
             let location = max(0, min(state.cursor, state.text.utf16.count))
             textView.setSelectedRange(NSRange(location: location, length: 0))
+        }
+
+        func apply(_ format: ComposerFormat) {
+            guard let textView, textView.isEditable else { return }
+            textView.window?.makeFirstResponder(textView)
+            let edit = ComposerFormatter.edit(format, text: textView.string, selection: textView.selectedRange())
+            textView.breakUndoCoalescing()
+            textView.insertText(edit.replacement, replacementRange: edit.range)
+            textView.breakUndoCoalescing()
+            textView.setSelectedRange(edit.selection)
+            textView.scrollRangeToVisible(edit.selection)
         }
 
         func textDidChange(_ notification: Notification) {

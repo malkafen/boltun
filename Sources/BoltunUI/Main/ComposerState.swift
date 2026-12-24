@@ -64,6 +64,7 @@ final class ComposerState {
     @ObservationIgnored private let account: UUID
     @ObservationIgnored private var sendRevision = 0
     @ObservationIgnored var debounce: Duration = .milliseconds(90)
+    @ObservationIgnored var onFormat: ((ComposerFormat) -> Void)?
 
     init(target: ComposerTarget, session: ServerSession) {
         self.target = target
@@ -632,6 +633,11 @@ final class ComposerState {
         let updated = ns.replacingCharacters(in: NSRange(location: location, length: 0), with: string)
         replaceText(updated, cursor: location + (string as NSString).length)
         requestFocus()
+    }
+
+    func format(_ format: ComposerFormat) {
+        guard !isPreviewing else { return }
+        onFormat?(format)
     }
 
     func removeUpload(_ id: UUID) {

@@ -78,44 +78,9 @@ struct ComposerView: View {
                             .allowsHitTesting(false)
                     }
                 }
-                HStack(spacing: 2) {
-                    if state.canAttach {
-                        IconButton(systemName: "paperclip", help: "Attach files") { pickFiles() }
-                    }
-                    IconButton(systemName: "face.smiling", help: "Emoji") { emojiShown = true }
-                        .popover(isPresented: $emojiShown, arrowEdge: .top) {
-                            EmojiPicker(workspace: workspace) { name in
-                                emojiShown = false
-                                workspace.recordEmoji(name)
-                                state.insert(":\(name): ")
-                            }
-                        }
-                    if state.supportsPriority { PostPriorityPickerButton(state: state) }
-                    if state.supportsBurnOnRead { BurnOnReadToggleButton(state: state) }
-                    IconButton(systemName: "eye", help: "Preview Markdown") {
-                        state.showPreview(context: workspace.markupContext())
-                    }
-                    .accessibilityLabel("Preview Markdown")
-                    .disabled(state.previewText == nil)
-                    Spacer()
-                    if state.showsLimit {
-                        Text("\(state.remaining)")
-                            .scaledFont(11, weight: .medium)
-                            .monospacedDigit()
-                            .foregroundStyle(state.isOverLimit ? Theme.mention : Theme.textSecondary)
-                            .help("Maximum \(state.maxLength) characters")
-                            .padding(.trailing, 6)
-                    }
-                    Button { state.submit() } label: {
-                        Image(systemName: state.editingPostId == nil ? "paperplane.fill" : "checkmark")
-                            .scaledFont(12, weight: .semibold)
-                            .foregroundStyle(state.canSend ? .white : Theme.textSecondary)
-                            .frame(width: scale.size(32), height: scale.size(26))
-                            .background(RoundedRectangle(cornerRadius: 5).fill(state.canSend ? Theme.accent : Color.white.opacity(0.06)))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!state.canSend)
-                    .help(state.isSlashCommand ? "Run command (Enter)" : state.editingPostId == nil ? "Send (Enter)" : "Save (Enter)")
+                ViewThatFits(in: .horizontal) {
+                    toolbar { ComposerFormatBar(state: state) }
+                    toolbar { ComposerFormatMenu(state: state) }
                 }
                 .disabled(state.isPreviewing)
                 .opacity(state.isPreviewing ? 0.5 : 1)
@@ -144,6 +109,49 @@ struct ComposerView: View {
         }
         .onDisappear {
             if state.query?.kind == .command { state.clearSuggestions() }
+        }
+    }
+
+    private func toolbar(@ViewBuilder formatting: () -> some View) -> some View {
+        HStack(spacing: 2) {
+            formatting()
+            if state.canAttach {
+                IconButton(systemName: "paperclip", help: "Attach files") { pickFiles() }
+            }
+            IconButton(systemName: "face.smiling", help: "Emoji") { emojiShown = true }
+                .popover(isPresented: $emojiShown, arrowEdge: .top) {
+                    EmojiPicker(workspace: workspace) { name in
+                        emojiShown = false
+                        workspace.recordEmoji(name)
+                        state.insert(":\(name): ")
+                    }
+                }
+            if state.supportsPriority { PostPriorityPickerButton(state: state) }
+            if state.supportsBurnOnRead { BurnOnReadToggleButton(state: state) }
+            IconButton(systemName: "eye", help: "Preview Markdown") {
+                state.showPreview(context: workspace.markupContext())
+            }
+            .accessibilityLabel("Preview Markdown")
+            .disabled(state.previewText == nil)
+            Spacer(minLength: 8)
+            if state.showsLimit {
+                Text("\(state.remaining)")
+                    .scaledFont(11, weight: .medium)
+                    .monospacedDigit()
+                    .foregroundStyle(state.isOverLimit ? Theme.mention : Theme.textSecondary)
+                    .help("Maximum \(state.maxLength) characters")
+                    .padding(.trailing, 6)
+            }
+            Button { state.submit() } label: {
+                Image(systemName: state.editingPostId == nil ? "paperplane.fill" : "checkmark")
+                    .scaledFont(12, weight: .semibold)
+                    .foregroundStyle(state.canSend ? .white : Theme.textSecondary)
+                    .frame(width: scale.size(32), height: scale.size(26))
+                    .background(RoundedRectangle(cornerRadius: 5).fill(state.canSend ? Theme.accent : Color.white.opacity(0.06)))
+            }
+            .buttonStyle(.plain)
+            .disabled(!state.canSend)
+            .help(state.isSlashCommand ? "Run command (Enter)" : state.editingPostId == nil ? "Send (Enter)" : "Save (Enter)")
         }
     }
 
