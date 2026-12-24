@@ -6,6 +6,14 @@ This changelog lists user-visible changes in Boltun. It follows
 
 ## [Unreleased]
 
+### Added
+
+- Format messages with buttons or keyboard shortcuts: bold, italic, strikethrough, headings, links, code, quotes and lists.
+
+### Fixed
+
+- Paste screenshots and copied images into the message field with ⌘V, including images copied together with their web address.
+
 ### Changed
 
 - Give Boltun a black app icon with a lightning bolt cut into a speech bubble.

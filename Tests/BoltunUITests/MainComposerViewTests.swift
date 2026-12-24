@@ -90,6 +90,90 @@ func findSubview<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
         #expect(textView.string == "plain")
     }
 
+    @Test func pasteAcceptsImagesCopiedWithTheirAddress() {
+        let board = NSPasteboard(name: NSPasteboard.Name("boltun-composer-\(UUID().uuidString)"))
+        let png = TestImages.png(seed: "p", size: 4)
+        board.clearContents()
+        board.setData(png, forType: .png)
+        board.setString("https://example.com/a.png", forType: .string)
+        #expect(PasteboardReader.content(of: board) == .image(png))
+        board.setString("quarterly numbers", forType: .string)
+        #expect(PasteboardReader.content(of: board) == .text)
+        board.clearContents()
+        board.setData(NSBitmapImageRep(data: png)?.tiffRepresentation ?? Data(), forType: .tiff)
+        guard case .image(let converted) = PasteboardReader.content(of: board) else {
+            Issue.record("TIFF was not read as an image")
+            return
+        }
+        #expect(NSBitmapImageRep(data: converted)?.pixelsWide == NSBitmapImageRep(data: png)?.pixelsWide)
+    }
+
+    @Test func pasteMenuItemIsAvailableForImagesAndFiles() {
+        let (_, _, textView) = makeCoordinator()
+        for type in [NSPasteboard.PasteboardType.png, .tiff, .fileURL] {
+            #expect(textView.preferredPasteboardType(from: [type], restrictedToTypesFrom: textView.readablePasteboardTypes) == type)
+        }
+    }
+
+    @Test func formattingEditsTheSelectionAndCanBeUndone() async throws {
+        let workspace = Fixture.workspace()
+        let state = workspace.composer(for: ComposerTarget(channelId: "town"))
+        state.replaceText("say hello now")
+        let hosting = NSHostingView(rootView: ComposerView(state: state, workspace: workspace, placeholder: "Write").frame(width: 600, height: 140))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 600, height: 140), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        defer {
+            window.contentView = nil
+            window.close()
+        }
+        hosting.layoutSubtreeIfNeeded()
+        MainSnapshot.pump(0.1)
+        let textView = try #require(findSubview(ComposerNSTextView.self, in: hosting))
+        let word = NSRange(location: 4, length: 5)
+        textView.setSelectedRange(word)
+        state.format(.bold)
+        #expect(state.text == "say **hello** now")
+        #expect(textView.string == state.text)
+        #expect(textView.selectedRange() == NSRange(location: 6, length: 5))
+        #expect(state.cursor == 6)
+        #expect(window.firstResponder === textView)
+        textView.undoManager?.undo()
+        #expect(state.text == "say hello now")
+
+        func press(_ key: String, code: UInt16, _ flags: NSEvent.ModifierFlags) throws -> Bool {
+            let event = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code
+            ))
+            return textView.performKeyEquivalent(with: event)
+        }
+        textView.setSelectedRange(word)
+        #expect(try press("i", code: 34, .command))
+        #expect(state.text == "say *hello* now")
+        #expect(try press("i", code: 34, .command))
+        #expect(state.text == "say hello now")
+        #expect(try press("X", code: 7, [.command, .shift]))
+        #expect(state.text == "say ~~hello~~ now")
+        window.makeFirstResponder(nil)
+        #expect(try !press("b", code: 11, .command))
+        #expect(state.text == "say ~~hello~~ now")
+        state.showPreview(context: workspace.markupContext())
+        state.format(.bold)
+        #expect(state.text == "say ~~hello~~ now")
+    }
+
+    @Test func formatsHaveDistinctShortcutsAndSymbols() {
+        let shortcuts = Set(ComposerFormat.allCases.map { "\($0.modifiers.rawValue)-\($0.key)" })
+        #expect(shortcuts.count == ComposerFormat.allCases.count)
+        #expect(ComposerFormat.bold.help == "Bold (⌘B)")
+        #expect(ComposerFormat.strikethrough.help == "Strikethrough (⇧⌘X)")
+        #expect(ComposerFormat.link.help == "Link (⌥⌘K)")
+        for format in ComposerFormat.allCases {
+            #expect(NSImage(systemSymbolName: format.systemImage, accessibilityDescription: nil) != nil)
+        }
+    }
+
     @Test func representableAppliesProgrammaticChanges() async {
         let workspace = Fixture.workspace()
         let state = workspace.composer(for: ComposerTarget(channelId: "town"))
